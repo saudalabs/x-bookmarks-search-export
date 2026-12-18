@@ -13,6 +13,34 @@
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+  const i18nApi = (typeof browser !== 'undefined' && browser.i18n)
+    ? browser.i18n
+    : (typeof chrome !== 'undefined' && chrome.i18n ? chrome.i18n : null);
+
+  // Translated text for the browser's language; a missing key shows up as itself
+  function t(key, ...values) {
+    let msg = '';
+    try {
+      msg = i18nApi ? i18nApi.getMessage(key, values.map(String)) : '';
+    } catch (_) {}
+    return msg || key;
+  }
+
+  function uiLang() {
+    try {
+      return (i18nApi && i18nApi.getUILanguage()) || navigator.language || 'en-US';
+    } catch (_) {
+      return 'en-US';
+    }
+  }
+
+  const MEDIA_LABEL_KEYS = { Photo: 'x_mediaPhoto', Video: 'x_mediaVideo', Link: 'x_mediaLink', Text: 'x_mediaText' };
+  const FILTER_LABEL_KEYS = { All: 'x_filterAll', Photo: 'x_filterPhotos', Video: 'x_filterVideos', Link: 'x_filterLinks', Text: 'x_filterText' };
+
+  function mediaLabel(kind) {
+    return MEDIA_LABEL_KEYS[kind] ? t(MEDIA_LABEL_KEYS[kind]) : kind;
+  }
+
   function readPref(key) {
     try { return localStorage.getItem(key) === '1'; } catch (_) { return false; }
   }
@@ -134,7 +162,7 @@
     if (!ts) return '';
     const d = new Date(ts);
     if (Number.isNaN(d.getTime())) return '';
-    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    return d.toLocaleDateString(uiLang(), { month: 'short', day: 'numeric', year: 'numeric' });
   }
 
   function formatIsoDate(ts) {
@@ -852,7 +880,7 @@
   let sortBy = 'order';
   let isSyncing = false;
   let stopRequested = false;
-  let statusMessage = 'Click "Auto-Scroll & Collect" to capture all your bookmarks locally.';
+  let statusMessage = t('x_statusHint');
   let btnHidden = readPref(STORAGE_KEYS.btnHidden);
   let kofiDismissed = readPref(STORAGE_KEYS.kofiDismissed);
   let renderLimit = 100;
@@ -891,7 +919,7 @@
     const ids = new Set(stored.map((b) => b.id));
     bookmarks = stored.concat(memory.filter((b) => !ids.has(b.id))).map((b, i) => ({ ...b, order: i }));
     if (bookmarks.length && !isSyncing) {
-      statusMessage = `Loaded ${bookmarks.length} saved posts from local cache.`;
+      statusMessage = t('x_statusLoaded', bookmarks.length);
     }
   }
 
@@ -904,7 +932,7 @@
       bookmarks = Array.from(map.values()).sort((a, b) => a.order - b.order);
       saveCachedBookmarks(bookmarks);
       if (!silent) {
-        statusMessage = `Captured ${added} new post${added === 1 ? '' : 's'} (${bookmarks.length} total saved locally).`;
+        statusMessage = t(added === 1 ? 'x_statusCapturedOne' : 'x_statusCapturedMany', added, bookmarks.length);
       }
     }
     return added;
@@ -913,42 +941,42 @@
   function getExportHelpInfo(kind) {
     const filtered = getFilteredAndSorted();
     const count = filtered.length;
-    const postWord = count === 1 ? 'bookmark' : 'bookmarks';
+    const postWord = count === 1 ? t('x_bookmarkOne') : t('x_bookmarkMany');
 
     if (kind === 'csv') {
       return {
-        title: `Spreadsheet (.csv) — ${count} ${postWord}`,
-        body: `Opens directly in Excel or Google Sheets. Includes ${count} matching ${postWord} with columns: Order, Date, Author, @Handle, Media Type, Likes, Reposts, Replies, Views, Full Text, Expanded Links, and Direct Post URL.`,
+        title: t('x_helpCsvTitle', count, postWord),
+        body: t('x_helpCsvBody', count, postWord),
       };
     }
     if (kind === 'json') {
       return {
-        title: `Structured JSON (.json) — ${count} ${postWord}`,
-        body: `Best for full backups, scripts, or importing into other tools. Saves every field (author, date, metrics, full text, thumbnails, links, and direct URL) for ${count} matching ${postWord}.`,
+        title: t('x_helpJsonTitle', count, postWord),
+        body: t('x_helpJsonBody', count, postWord),
       };
     }
     if (kind === 'md') {
       return {
-        title: `Markdown (.md) — ${count} ${postWord}`,
-        body: `Ready for Obsidian or Notion. Formats each of the ${count} matching ${postWord} with author heading, date, full post text, engagement stats, and clickable links.`,
+        title: t('x_helpMdTitle', count, postWord),
+        body: t('x_helpMdBody', count, postWord),
       };
     }
     if (kind === 'collect') {
-      const targetTxt = collectTargetCount > 0 ? `the latest ${collectTargetCount} bookmarks` : 'all your bookmarks';
+      const targetTxt = collectTargetCount > 0 ? t('x_helpTargetLatest', collectTargetCount) : t('x_helpTargetAll');
       return {
-        title: `Auto-Scroll & Collect (${collectTargetCount > 0 ? `Latest ${collectTargetCount}` : 'All'})`,
-        body: `Minimizes this window into a slim bottom bar, smoothly scrolls X to capture ${targetTxt} natively, and reopens automatically when done. Leave "Max" empty to collect everything.`,
+        title: collectTargetCount > 0 ? t('x_helpCollectTitleLatest', collectTargetCount) : t('x_helpCollectTitleAll'),
+        body: t('x_helpCollectBody', targetTxt),
       };
     }
     if (kind === 'visible') {
       return {
-        title: 'Capture Visible Posts',
-        body: 'Instantly grabs all posts currently rendered on the page without scrolling — handy if you already scrolled manually.',
+        title: t('x_helpVisibleTitle'),
+        body: t('x_helpVisibleBody'),
       };
     }
     return {
-      title: count ? `Ready to export ${count} matching ${postWord}` : 'Collect your bookmarks to start searching & exporting',
-      body: 'Hover over Auto-Scroll, CSV, JSON, or Markdown above to see what each option does and which fields are included.',
+      title: count ? t('x_helpReadyTitle', count, postWord) : t('x_helpStartTitle'),
+      body: t('x_helpDefaultBody'),
     };
   }
 
@@ -967,7 +995,7 @@
     if (btnHidden) {
       const tab = el('button', 'x-bm-tab-btn', 'BM');
       tab.type = 'button';
-      tab.title = 'Open Bookmarks Search & Export';
+      tab.title = t('x_openTitle');
       tab.onclick = () => {
         btnHidden = false;
         writePref(STORAGE_KEYS.btnHidden, false);
@@ -979,13 +1007,14 @@
     }
 
     const pill = el('div', 'x-bm-pill');
-    const openBtn = el('button', 'x-bm-open-btn', 'Export Bookmarks');
+    const openBtn = el('button', 'x-bm-open-btn', t('x_exportBookmarks'));
     openBtn.type = 'button';
     openBtn.onclick = () => openModal();
 
     const hideBtn = el('button', 'x-bm-hide-btn', '×');
     hideBtn.type = 'button';
-    hideBtn.title = 'Collapse button to side edge';
+    hideBtn.title = t('x_collapseTitle');
+    hideBtn.setAttribute('aria-label', t('x_collapseTitle'));
     hideBtn.onclick = (e) => {
       e.stopPropagation();
       btnHidden = true;
@@ -1004,19 +1033,20 @@
     if (!kofiDismissed) {
       const card = el('div', 'x-bm-kofi-card');
       const textBox = el('div', 'x-bm-kofi-text');
-      textBox.appendChild(el('span', 'x-bm-kofi-title', '☕ 100% free, open & private — built by an indie maker (SaudaLabs)'));
+      textBox.appendChild(el('span', 'x-bm-kofi-title', t('x_kofiTitle')));
       textBox.appendChild(
-        el('span', '', 'Saved you time, or want a feature / custom tweak? Say hi or support development on Ko-fi.')
+        el('span', '', t('x_kofiText'))
       );
       const actions = el('div', 'x-bm-kofi-actions');
-      const link = el('a', 'x-bm-kofi-link', '☕ Support or Request on Ko-fi ↗');
+      const link = el('a', 'x-bm-kofi-link', t('x_kofiSupport'));
       link.href = KOFI_URL;
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
 
       const dismiss = el('button', 'x-bm-kofi-dismiss', '✕');
       dismiss.type = 'button';
-      dismiss.title = 'Dismiss support card';
+      dismiss.title = t('x_kofiDismiss');
+      dismiss.setAttribute('aria-label', t('x_kofiDismiss'));
       dismiss.onclick = () => {
         kofiDismissed = true;
         writePref(STORAGE_KEYS.kofiDismissed, true);
@@ -1028,8 +1058,8 @@
       footerArea.appendChild(card);
     } else {
       const mini = el('div', 'x-bm-footer-mini');
-      mini.appendChild(el('span', '', '100% local in your browser · Zero data collected'));
-      const supportLink = el('a', '', '☕ Support or request features on Ko-fi ↗');
+      mini.appendChild(el('span', '', t('x_localNote')));
+      const supportLink = el('a', '', t('x_kofiSupportMini'));
       supportLink.href = KOFI_URL;
       supportLink.target = '_blank';
       supportLink.rel = 'noopener noreferrer';
@@ -1069,7 +1099,7 @@
     csvBtn.disabled = noExport;
     jsonBtn.disabled = noExport;
     mdBtn.disabled = noExport;
-    statusEl.textContent = statusMessage + (bookmarks.length ? ` · Showing ${filtered.length} of ${bookmarks.length}` : '');
+    statusEl.textContent = statusMessage + (bookmarks.length ? t('x_showing', filtered.length, bookmarks.length) : '');
     updateExportHelpUI();
   }
 
@@ -1081,12 +1111,12 @@
     const filtered = getFilteredAndSorted();
     if (!bookmarks.length) {
       bodyArea.appendChild(
-        el('div', 'x-bm-empty', 'No bookmarks captured yet. Click "Auto-Scroll & Collect All" to gather your entire saved list automatically, or scroll the page manually.')
+        el('div', 'x-bm-empty', t('x_emptyNone'))
       );
       return;
     }
     if (!filtered.length) {
-      bodyArea.appendChild(el('div', 'x-bm-empty', 'No bookmarks match your current search or filter.'));
+      bodyArea.appendChild(el('div', 'x-bm-empty', t('x_emptyNoMatch')));
       return;
     }
 
@@ -1110,9 +1140,9 @@
       const who = el('div');
       who.appendChild(el('span', 'x-bm-author', b.authorName));
       who.appendChild(el('span', 'x-bm-handle', `${b.handle}${b.ts ? ' · ' + formatDate(b.ts) : ''}`));
-      head.append(who, el('span', 'x-bm-badge', b.mediaType));
+      head.append(who, el('span', 'x-bm-badge', mediaLabel(b.mediaType)));
 
-      const textEl = el('div', 'x-bm-text', b.text || '(No text — media/link post)');
+      const textEl = el('div', 'x-bm-text', b.text || t('x_noText'));
 
       const foot = el('div', 'x-bm-card-foot');
       const stats = el(
@@ -1122,23 +1152,23 @@
       );
 
       const actions = el('div', 'x-bm-card-actions');
-      const copyTxtBtn = el('button', 'x-bm-mini-btn', 'Copy Text');
+      const copyTxtBtn = el('button', 'x-bm-mini-btn', t('x_copyText'));
       copyTxtBtn.type = 'button';
       copyTxtBtn.onclick = async () => {
         const ok = await copyToClipboard(b.text || b.url);
-        copyTxtBtn.textContent = ok ? 'Copied!' : 'Failed';
-        setTimeout(() => { copyTxtBtn.textContent = 'Copy Text'; }, 1200);
+        copyTxtBtn.textContent = ok ? t('x_copied') : t('x_failed');
+        setTimeout(() => { copyTxtBtn.textContent = t('x_copyText'); }, 1200);
       };
 
-      const copyLinkBtn = el('button', 'x-bm-mini-btn', 'Copy Link');
+      const copyLinkBtn = el('button', 'x-bm-mini-btn', t('x_copyLink'));
       copyLinkBtn.type = 'button';
       copyLinkBtn.onclick = async () => {
         const ok = await copyToClipboard(b.url);
-        copyLinkBtn.textContent = ok ? 'Copied!' : 'Failed';
-        setTimeout(() => { copyLinkBtn.textContent = 'Copy Link'; }, 1200);
+        copyLinkBtn.textContent = ok ? t('x_copied') : t('x_failed');
+        setTimeout(() => { copyLinkBtn.textContent = t('x_copyLink'); }, 1200);
       };
 
-      const openLink = el('a', 'x-bm-mini-btn', 'Open ↗');
+      const openLink = el('a', 'x-bm-mini-btn', t('x_open'));
       openLink.href = b.url;
       openLink.target = '_blank';
       openLink.rel = 'noopener noreferrer';
@@ -1156,7 +1186,7 @@
     if (filtered.length > renderLimit) {
       const moreWrap = el('div', 'x-bm-empty');
       moreWrap.style.padding = '14px';
-      const moreBtn = el('button', 'x-bm-btn', `Show more (${filtered.length - renderLimit} remaining)`);
+      const moreBtn = el('button', 'x-bm-btn', t('x_showMore', filtered.length - renderLimit));
       moreBtn.type = 'button';
       moreBtn.onclick = () => {
         renderLimit += 100;
@@ -1171,8 +1201,8 @@
     if (liveBar) return;
     liveBar = el('div');
     liveBar.id = 'x-bm-livebar';
-    liveBarText = el('span', '', 'Collecting bookmarks...');
-    const stopBtn = el('button', 'x-bm-live-stop', 'Stop & View Results');
+    liveBarText = el('span', '', t('x_liveCollecting'));
+    const stopBtn = el('button', 'x-bm-live-stop', t('x_liveStop'));
     stopBtn.type = 'button';
     stopBtn.onclick = () => { stopRequested = true; };
     liveBar.append(el('span', 'x-bm-live-dot'), liveBarText, stopBtn);
@@ -1223,8 +1253,8 @@
         rounds++;
         const collected = goal > 0 ? map.size : bookmarks.length;
         liveBarText.textContent = goal > 0
-          ? `Collecting latest ${goal}… ${Math.min(collected, goal)} / ${goal} posts`
-          : `Auto-scrolling X… ${bookmarks.length} saved posts collected`;
+          ? t('x_liveLatest', goal, Math.min(collected, goal))
+          : t('x_liveAll', bookmarks.length);
 
         if (goal > 0 && collected >= goal) {
           break;
@@ -1238,14 +1268,14 @@
       }
       cacheOk = saveCachedBookmarks(bookmarks) && cacheOk;
       statusMessage = leftPage
-        ? `Stopped: you left the bookmarks page. ${bookmarks.length} bookmarks kept (saved locally).`
+        ? t('x_statusLeftPage', bookmarks.length)
         : stopRequested
-          ? `Stopped at ${bookmarks.length} bookmarks (saved locally).`
+          ? t('x_statusStopped', bookmarks.length)
           : goal > 0
-            ? `Done! Collected up to ${goal} bookmarks (${bookmarks.length} saved locally).`
-            : `Finished! ${bookmarks.length} bookmarks collected & saved locally.`;
+            ? t('x_statusDone', goal, bookmarks.length)
+            : t('x_statusFinished', bookmarks.length);
       if (!cacheOk) {
-        statusMessage += ' The local cache is full or unavailable, so export now to keep everything.';
+        statusMessage += ' ' + t('x_cacheFull');
       }
     } finally {
       isSyncing = false;
@@ -1281,21 +1311,23 @@
     modal.id = 'x-bm-modal';
     modal.setAttribute('role', 'dialog');
     modal.setAttribute('aria-modal', 'true');
-    modal.setAttribute('aria-label', 'Bookmarks Search & Export for X');
+    modal.setAttribute('aria-label', t('x_name'));
 
     const header = el('div', 'x-bm-header');
     const titleBox = el('div');
-    titleBox.appendChild(el('h2', 'x-bm-title', 'Bookmarks Search & Export for X'));
-    titleBox.appendChild(el('div', 'x-bm-subtitle', '100% local in your browser · Works on x.com/i/history & /i/bookmarks'));
+    titleBox.appendChild(el('h2', 'x-bm-title', t('x_name')));
+    titleBox.appendChild(el('div', 'x-bm-subtitle', t('x_subtitle')));
     const closeBtn = el('button', 'x-bm-close', '✕');
     closeBtn.type = 'button';
+    closeBtn.title = t('x_close');
+    closeBtn.setAttribute('aria-label', t('x_close'));
     closeBtn.onclick = () => closeModal();
     header.append(titleBox, closeBtn);
 
     const controls = el('div', 'x-bm-controls');
     searchInput = el('input', 'x-bm-search');
     searchInput.type = 'search';
-    searchInput.placeholder = 'Search bookmarks by text, @handle, hashtag, or link...';
+    searchInput.placeholder = t('x_searchPlaceholder');
     searchInput.oninput = () => {
       clearTimeout(searchTimer);
       searchTimer = setTimeout(() => {
@@ -1307,7 +1339,7 @@
 
     const pills = el('div', 'x-bm-pills');
     ['All', 'Photo', 'Video', 'Link', 'Text'].forEach((kind) => {
-      const label = kind === 'Photo' ? 'Photos' : kind === 'Video' ? 'Videos' : kind === 'Link' ? 'Links' : kind;
+      const label = t(FILTER_LABEL_KEYS[kind]);
       const btn = el('button', 'x-bm-filter-btn' + (kind === mediaFilter ? ' active' : ''), label);
       btn.type = 'button';
       btn.onclick = () => {
@@ -1322,12 +1354,12 @@
 
     sortSelect = el('select', 'x-bm-select');
     [
-      ['order', 'Sort: Saved Order'],
-      ['newest', 'Sort: Newest Post'],
-      ['oldest', 'Sort: Oldest Post'],
-      ['likes', 'Sort: Most Likes'],
-      ['reposts', 'Sort: Most Reposts'],
-      ['views', 'Sort: Most Views'],
+      ['order', t('x_sortOrder')],
+      ['newest', t('x_sortNewest')],
+      ['oldest', t('x_sortOldest')],
+      ['likes', t('x_sortLikes')],
+      ['reposts', t('x_sortReposts')],
+      ['views', t('x_sortViews')],
     ].forEach(([val, label]) => {
       const opt = el('option', '', label);
       opt.value = val;
@@ -1346,32 +1378,32 @@
     const btnGroup = el('div', 'x-bm-btn-group');
 
     const limitWrap = el('label', 'x-bm-limit-wrap');
-    limitWrap.title = 'Optional: type how many latest bookmarks to collect (e.g. 50). Leave blank for All.';
-    limitWrap.appendChild(document.createTextNode('Max:'));
+    limitWrap.title = t('x_limitTitle');
+    limitWrap.appendChild(document.createTextNode(t('x_limitLabel')));
     limitInput = el('input', 'x-bm-limit-input');
     limitInput.type = 'number';
     limitInput.min = '1';
     limitInput.max = '5000';
-    limitInput.placeholder = 'All';
+    limitInput.placeholder = t('x_limitPlaceholder');
     limitInput.oninput = () => {
       const v = parseInt(limitInput.value, 10);
       collectTargetCount = Number.isFinite(v) && v > 0 ? v : 0;
       collectBtn.textContent = collectTargetCount > 0
-        ? `Auto-Scroll Latest ${collectTargetCount}`
-        : 'Auto-Scroll & Collect All';
+        ? t('x_collectLatest', collectTargetCount)
+        : t('x_collectAll');
       updateExportHelpUI();
     };
     limitWrap.appendChild(limitInput);
 
-    collectBtn = el('button', 'x-bm-btn x-bm-btn-primary', 'Auto-Scroll & Collect All');
+    collectBtn = el('button', 'x-bm-btn x-bm-btn-primary', t('x_collectAll'));
     collectBtn.type = 'button';
     collectBtn.onclick = () => runAutoScrollCollect();
 
-    captureVisibleBtn = el('button', 'x-bm-btn', 'Capture Visible');
+    captureVisibleBtn = el('button', 'x-bm-btn', t('x_captureVisible'));
     captureVisibleBtn.type = 'button';
     captureVisibleBtn.onclick = () => {
       const added = harvestVisibleNow(false);
-      if (added === 0) statusMessage = `All visible posts already captured (${bookmarks.length} total).`;
+      if (added === 0) statusMessage = t('x_statusAllCaptured', bookmarks.length);
       renderList();
     };
 
@@ -1381,7 +1413,7 @@
       const list = getFilteredAndSorted();
       if (!list.length) return;
       downloadBlob(`x-bookmarks-${new Date().toISOString().slice(0, 10)}.csv`, buildCsv(list), 'text/csv;charset=utf-8');
-      flashButton(csvBtn, 'Saved');
+      flashButton(csvBtn, t('x_saved'));
     };
 
     jsonBtn = el('button', 'x-bm-btn', 'JSON');
@@ -1390,7 +1422,7 @@
       const list = getFilteredAndSorted();
       if (!list.length) return;
       downloadBlob(`x-bookmarks-${new Date().toISOString().slice(0, 10)}.json`, buildJson(list), 'application/json;charset=utf-8');
-      flashButton(jsonBtn, 'Saved');
+      flashButton(jsonBtn, t('x_saved'));
     };
 
     mdBtn = el('button', 'x-bm-btn', 'Markdown');
@@ -1399,16 +1431,16 @@
       const list = getFilteredAndSorted();
       if (!list.length) return;
       downloadBlob(`x-bookmarks-${new Date().toISOString().slice(0, 10)}.md`, buildMarkdown(list), 'text/markdown;charset=utf-8');
-      flashButton(mdBtn, 'Saved');
+      flashButton(mdBtn, t('x_saved'));
     };
 
-    clearBtn = el('button', 'x-bm-btn', 'Clear');
+    clearBtn = el('button', 'x-bm-btn', t('x_clear'));
     clearBtn.type = 'button';
-    clearBtn.title = 'Clear local bookmark cache';
+    clearBtn.title = t('x_clearTitle');
     clearBtn.onclick = () => {
       bookmarks = [];
       clearCachedBookmarks();
-      statusMessage = 'Local cache cleared.';
+      statusMessage = t('x_statusCleared');
       renderList();
     };
 
@@ -1489,10 +1521,10 @@
 
     let btn = document.getElementById('x-bm-native-header-btn');
     if (!btn) {
-      btn = el('button', 'x-bm-header-btn', 'Export');
+      btn = el('button', 'x-bm-header-btn', t('x_export'));
       btn.id = 'x-bm-native-header-btn';
       btn.type = 'button';
-      btn.title = 'Search, filter & export your X bookmarks (CSV / JSON / Markdown)';
+      btn.title = t('x_headerBtnTitle');
       btn.onclick = (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -1534,7 +1566,7 @@
       }
       return Promise.resolve({
         opened: false,
-        reason: 'Open x.com/i/bookmarks (or x.com/i/history) using the button below, then click Export or this toolbar icon.',
+        reason: t('x_openFirst'),
       });
     });
   }

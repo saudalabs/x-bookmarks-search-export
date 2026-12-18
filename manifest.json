@@ -2,7 +2,8 @@
   "manifest_version": 2,
   "name": "Bookmarks Search & Export for X (Twitter)",
   "version": "1.0.0",
-  "description": "Search, filter, sort, and export your X (Twitter) bookmarks & saved posts to CSV, JSON, or Markdown. Works on x.com/i/history & /i/bookmarks. 100% local & free.",
+  "description": "__MSG_x_manifestDescription__",
+  "default_locale": "en",
   "icons": {
     "48": "icons/icon-48.png",
     "96": "icons/icon-96.png",

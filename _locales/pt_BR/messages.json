@@ -1,0 +1,278 @@
+{
+  "x_manifestDescription": {
+    "message": "Pesquise, filtre, ordene e exporte seus itens salvos do X (Twitter) em CSV, JSON ou Markdown. 100% local, sem conta, grátis."
+  },
+  "x_name": {
+    "message": "Bookmarks Search & Export for X"
+  },
+  "x_popupSub": {
+    "message": "100% local e aberto · Nenhum dado coletado"
+  },
+  "x_popupIntro": {
+    "message": "Abra a página de Itens salvos / Histórico do X para coletar, pesquisar, filtrar e exportar seus posts salvos:"
+  },
+  "x_popupItem1": {
+    "message": "Funciona em **x.com/i/history** (Salvos / Curtidas) e em **x.com/i/bookmarks**"
+  },
+  "x_popupItem2": {
+    "message": "Clique neste ícone da barra ou no botão **Exportar itens salvos** no X"
+  },
+  "x_popupItem3": {
+    "message": "Exporte para CSV, JSON ou Markdown, 100% offline"
+  },
+  "x_popupOpen": {
+    "message": "Abrir Itens salvos / Histórico do X ↗"
+  },
+  "x_popupKofi": {
+    "message": "☕ Apoie no Ko-fi ↗"
+  },
+  "x_popupIndie": {
+    "message": "☕ SaudaLabs · Indie"
+  },
+  "x_kofiSupportMini": {
+    "message": "☕ Apoie ou peça recursos no Ko-fi ↗"
+  },
+  "x_statusHint": {
+    "message": "Clique em \"Rolar e coletar\" para capturar todos os seus itens salvos aqui no navegador."
+  },
+  "x_statusLoaded": {
+    "message": "$1 posts salvos carregados do cache local."
+  },
+  "x_statusCapturedOne": {
+    "message": "$1 post novo capturado ($2 no total, salvos localmente)."
+  },
+  "x_statusCapturedMany": {
+    "message": "$1 posts novos capturados ($2 no total, salvos localmente)."
+  },
+  "x_statusAllCaptured": {
+    "message": "Todos os posts visíveis já foram capturados ($1 no total)."
+  },
+  "x_statusCleared": {
+    "message": "Cache local limpo."
+  },
+  "x_statusStopped": {
+    "message": "Parou em $1 itens salvos (guardados localmente)."
+  },
+  "x_statusLeftPage": {
+    "message": "Parou: você saiu da página de itens salvos. $1 itens mantidos (guardados localmente)."
+  },
+  "x_statusDone": {
+    "message": "Pronto! Coletou até $1 itens salvos ($2 guardados localmente)."
+  },
+  "x_statusFinished": {
+    "message": "Concluído! $1 itens salvos coletados e guardados localmente."
+  },
+  "x_cacheFull": {
+    "message": "O cache local está cheio ou indisponível, então exporte agora para não perder nada."
+  },
+  "x_showing": {
+    "message": " · Mostrando $1 de $2"
+  },
+  "x_bookmarkOne": {
+    "message": "item salvo"
+  },
+  "x_bookmarkMany": {
+    "message": "itens salvos"
+  },
+  "x_helpCsvTitle": {
+    "message": "Planilha (.csv) — $1 $2"
+  },
+  "x_helpCsvBody": {
+    "message": "Abre direto no Excel ou no Google Planilhas. Inclui $1 $2 encontrados, com as colunas: ordem, data, autor, @usuário, tipo de mídia, curtidas, reposts, respostas, visualizações, texto completo, links expandidos e URL direta do post."
+  },
+  "x_helpJsonTitle": {
+    "message": "JSON estruturado (.json) — $1 $2"
+  },
+  "x_helpJsonBody": {
+    "message": "Ideal para backups completos, scripts ou importação em outras ferramentas. Salva todos os campos (autor, data, métricas, texto completo, miniaturas, links e URL direta) de $1 $2 encontrados."
+  },
+  "x_helpMdTitle": {
+    "message": "Markdown (.md) — $1 $2"
+  },
+  "x_helpMdBody": {
+    "message": "Pronto para Obsidian ou Notion. Formata cada um dos $1 $2 encontrados com título do autor, data, texto completo do post, estatísticas de engajamento e links clicáveis."
+  },
+  "x_helpTargetLatest": {
+    "message": "os $1 itens salvos mais recentes"
+  },
+  "x_helpTargetAll": {
+    "message": "todos os seus itens salvos"
+  },
+  "x_helpCollectTitleLatest": {
+    "message": "Rolar e coletar (últimos $1)"
+  },
+  "x_helpCollectTitleAll": {
+    "message": "Rolar e coletar (todos)"
+  },
+  "x_helpCollectBody": {
+    "message": "Minimiza esta janela numa barra fina na parte de baixo, rola o X sozinho para capturar $1 e reabre quando terminar. Deixe \"Máx.\" vazio para coletar tudo."
+  },
+  "x_helpVisibleTitle": {
+    "message": "Capturar posts visíveis"
+  },
+  "x_helpVisibleBody": {
+    "message": "Captura na hora todos os posts que já estão na página, sem rolar. Útil se você já rolou a página na mão."
+  },
+  "x_helpReadyTitle": {
+    "message": "Pronto para exportar $1 $2 encontrados"
+  },
+  "x_helpStartTitle": {
+    "message": "Colete seus itens salvos para começar a pesquisar e exportar"
+  },
+  "x_helpDefaultBody": {
+    "message": "Passe o mouse sobre Rolar e coletar, CSV, JSON ou Markdown acima para ver o que cada opção faz e quais campos entram."
+  },
+  "x_openTitle": {
+    "message": "Abrir o Bookmarks Search & Export"
+  },
+  "x_exportBookmarks": {
+    "message": "Exportar itens salvos"
+  },
+  "x_collapseTitle": {
+    "message": "Recolher o botão para a borda da tela"
+  },
+  "x_kofiTitle": {
+    "message": "☕ 100% grátis, aberto e privado, feito por um criador independente (SaudaLabs)"
+  },
+  "x_kofiText": {
+    "message": "Economizou tempo ou quer um recurso novo ou um ajuste sob medida? Diga oi ou apoie o desenvolvimento no Ko-fi."
+  },
+  "x_kofiSupport": {
+    "message": "☕ Apoie ou peça no Ko-fi ↗"
+  },
+  "x_kofiDismiss": {
+    "message": "Dispensar o cartão de apoio"
+  },
+  "x_localNote": {
+    "message": "100% local no seu navegador · Nenhum dado coletado"
+  },
+  "x_emptyNone": {
+    "message": "Nenhum item salvo capturado ainda. Clique em \"Rolar e coletar tudo\" para reunir toda a sua lista automaticamente, ou role a página manualmente."
+  },
+  "x_emptyNoMatch": {
+    "message": "Nenhum item salvo corresponde à busca ou ao filtro atual."
+  },
+  "x_noText": {
+    "message": "(Sem texto — post de mídia ou link)"
+  },
+  "x_copyText": {
+    "message": "Copiar texto"
+  },
+  "x_copyLink": {
+    "message": "Copiar link"
+  },
+  "x_copied": {
+    "message": "Copiado!"
+  },
+  "x_failed": {
+    "message": "Falhou"
+  },
+  "x_open": {
+    "message": "Abrir ↗"
+  },
+  "x_showMore": {
+    "message": "Mostrar mais (faltam $1)"
+  },
+  "x_liveCollecting": {
+    "message": "Coletando itens salvos..."
+  },
+  "x_liveStop": {
+    "message": "Parar e ver resultados"
+  },
+  "x_liveLatest": {
+    "message": "Coletando os últimos $1… $2 / $1 posts"
+  },
+  "x_liveAll": {
+    "message": "Rolando o X… $1 posts salvos coletados"
+  },
+  "x_subtitle": {
+    "message": "100% local no seu navegador · Funciona em x.com/i/history e /i/bookmarks"
+  },
+  "x_close": {
+    "message": "Fechar (Esc)"
+  },
+  "x_searchPlaceholder": {
+    "message": "Pesquise por texto, @usuário, hashtag ou link..."
+  },
+  "x_filterAll": {
+    "message": "Todos"
+  },
+  "x_filterPhotos": {
+    "message": "Fotos"
+  },
+  "x_filterVideos": {
+    "message": "Vídeos"
+  },
+  "x_filterLinks": {
+    "message": "Links"
+  },
+  "x_filterText": {
+    "message": "Texto"
+  },
+  "x_mediaPhoto": {
+    "message": "Foto"
+  },
+  "x_mediaVideo": {
+    "message": "Vídeo"
+  },
+  "x_mediaLink": {
+    "message": "Link"
+  },
+  "x_mediaText": {
+    "message": "Texto"
+  },
+  "x_sortOrder": {
+    "message": "Ordem: salvos"
+  },
+  "x_sortNewest": {
+    "message": "Ordem: post mais novo"
+  },
+  "x_sortOldest": {
+    "message": "Ordem: post mais antigo"
+  },
+  "x_sortLikes": {
+    "message": "Ordem: mais curtidas"
+  },
+  "x_sortReposts": {
+    "message": "Ordem: mais reposts"
+  },
+  "x_sortViews": {
+    "message": "Ordem: mais visualizações"
+  },
+  "x_limitTitle": {
+    "message": "Opcional: digite quantos itens salvos recentes coletar (ex.: 50). Deixe em branco para coletar todos."
+  },
+  "x_limitLabel": {
+    "message": "Máx.:"
+  },
+  "x_limitPlaceholder": {
+    "message": "Todos"
+  },
+  "x_collectAll": {
+    "message": "Rolar e coletar tudo"
+  },
+  "x_collectLatest": {
+    "message": "Rolar e coletar os últimos $1"
+  },
+  "x_captureVisible": {
+    "message": "Capturar visíveis"
+  },
+  "x_saved": {
+    "message": "Salvo"
+  },
+  "x_clear": {
+    "message": "Limpar"
+  },
+  "x_clearTitle": {
+    "message": "Limpar o cache local de itens salvos"
+  },
+  "x_export": {
+    "message": "Exportar"
+  },
+  "x_headerBtnTitle": {
+    "message": "Pesquise, filtre e exporte seus itens salvos do X (CSV / JSON / Markdown)"
+  },
+  "x_openFirst": {
+    "message": "Abra x.com/i/bookmarks (ou x.com/i/history) pelo botão abaixo e depois clique em Exportar ou neste ícone da barra."
+  }
+}

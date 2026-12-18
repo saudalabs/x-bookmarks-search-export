@@ -1,0 +1,278 @@
+{
+  "x_manifestDescription": {
+    "message": "Search, filter, sort and export your X (Twitter) bookmarks to CSV, JSON or Markdown. 100% local, no accounts, free."
+  },
+  "x_name": {
+    "message": "Bookmarks Search & Export for X"
+  },
+  "x_popupSub": {
+    "message": "100% local & open · Zero data collected"
+  },
+  "x_popupIntro": {
+    "message": "Open your X Bookmarks / History page to collect, search, filter, and export your saved posts:"
+  },
+  "x_popupItem1": {
+    "message": "Works on **x.com/i/history** (Saved / Likes) and **x.com/i/bookmarks**"
+  },
+  "x_popupItem2": {
+    "message": "Click this toolbar icon or the **Export Bookmarks** button on X"
+  },
+  "x_popupItem3": {
+    "message": "Export to CSV, JSON, or Markdown 100% offline"
+  },
+  "x_popupOpen": {
+    "message": "Open X Bookmarks / History ↗"
+  },
+  "x_popupKofi": {
+    "message": "☕ Support on Ko-fi ↗"
+  },
+  "x_popupIndie": {
+    "message": "☕ SaudaLabs · Indie"
+  },
+  "x_kofiSupportMini": {
+    "message": "☕ Support or request features on Ko-fi ↗"
+  },
+  "x_statusHint": {
+    "message": "Click \"Auto-Scroll & Collect\" to capture all your bookmarks locally."
+  },
+  "x_statusLoaded": {
+    "message": "Loaded $1 saved posts from local cache."
+  },
+  "x_statusCapturedOne": {
+    "message": "Captured $1 new post ($2 total saved locally)."
+  },
+  "x_statusCapturedMany": {
+    "message": "Captured $1 new posts ($2 total saved locally)."
+  },
+  "x_statusAllCaptured": {
+    "message": "All visible posts already captured ($1 total)."
+  },
+  "x_statusCleared": {
+    "message": "Local cache cleared."
+  },
+  "x_statusStopped": {
+    "message": "Stopped at $1 bookmarks (saved locally)."
+  },
+  "x_statusLeftPage": {
+    "message": "Stopped: you left the bookmarks page. $1 bookmarks kept (saved locally)."
+  },
+  "x_statusDone": {
+    "message": "Done! Collected up to $1 bookmarks ($2 saved locally)."
+  },
+  "x_statusFinished": {
+    "message": "Finished! $1 bookmarks collected & saved locally."
+  },
+  "x_cacheFull": {
+    "message": "The local cache is full or unavailable, so export now to keep everything."
+  },
+  "x_showing": {
+    "message": " · Showing $1 of $2"
+  },
+  "x_bookmarkOne": {
+    "message": "bookmark"
+  },
+  "x_bookmarkMany": {
+    "message": "bookmarks"
+  },
+  "x_helpCsvTitle": {
+    "message": "Spreadsheet (.csv) — $1 $2"
+  },
+  "x_helpCsvBody": {
+    "message": "Opens directly in Excel or Google Sheets. Includes $1 matching $2 with columns: Order, Date, Author, @Handle, Media Type, Likes, Reposts, Replies, Views, Full Text, Expanded Links, and Direct Post URL."
+  },
+  "x_helpJsonTitle": {
+    "message": "Structured JSON (.json) — $1 $2"
+  },
+  "x_helpJsonBody": {
+    "message": "Best for full backups, scripts, or importing into other tools. Saves every field (author, date, metrics, full text, thumbnails, links, and direct URL) for $1 matching $2."
+  },
+  "x_helpMdTitle": {
+    "message": "Markdown (.md) — $1 $2"
+  },
+  "x_helpMdBody": {
+    "message": "Ready for Obsidian or Notion. Formats each of the $1 matching $2 with author heading, date, full post text, engagement stats, and clickable links."
+  },
+  "x_helpTargetLatest": {
+    "message": "the latest $1 bookmarks"
+  },
+  "x_helpTargetAll": {
+    "message": "all your bookmarks"
+  },
+  "x_helpCollectTitleLatest": {
+    "message": "Auto-Scroll & Collect (Latest $1)"
+  },
+  "x_helpCollectTitleAll": {
+    "message": "Auto-Scroll & Collect (All)"
+  },
+  "x_helpCollectBody": {
+    "message": "Minimizes this window into a slim bottom bar, smoothly scrolls X to capture $1 natively, and reopens automatically when done. Leave \"Max\" empty to collect everything."
+  },
+  "x_helpVisibleTitle": {
+    "message": "Capture Visible Posts"
+  },
+  "x_helpVisibleBody": {
+    "message": "Instantly grabs all posts currently rendered on the page without scrolling — handy if you already scrolled manually."
+  },
+  "x_helpReadyTitle": {
+    "message": "Ready to export $1 matching $2"
+  },
+  "x_helpStartTitle": {
+    "message": "Collect your bookmarks to start searching & exporting"
+  },
+  "x_helpDefaultBody": {
+    "message": "Hover over Auto-Scroll, CSV, JSON, or Markdown above to see what each option does and which fields are included."
+  },
+  "x_openTitle": {
+    "message": "Open Bookmarks Search & Export"
+  },
+  "x_exportBookmarks": {
+    "message": "Export Bookmarks"
+  },
+  "x_collapseTitle": {
+    "message": "Collapse button to side edge"
+  },
+  "x_kofiTitle": {
+    "message": "☕ 100% free, open & private — built by an indie maker (SaudaLabs)"
+  },
+  "x_kofiText": {
+    "message": "Saved you time, or want a feature / custom tweak? Say hi or support development on Ko-fi."
+  },
+  "x_kofiSupport": {
+    "message": "☕ Support or Request on Ko-fi ↗"
+  },
+  "x_kofiDismiss": {
+    "message": "Dismiss support card"
+  },
+  "x_localNote": {
+    "message": "100% local in your browser · Zero data collected"
+  },
+  "x_emptyNone": {
+    "message": "No bookmarks captured yet. Click \"Auto-Scroll & Collect All\" to gather your entire saved list automatically, or scroll the page manually."
+  },
+  "x_emptyNoMatch": {
+    "message": "No bookmarks match your current search or filter."
+  },
+  "x_noText": {
+    "message": "(No text — media/link post)"
+  },
+  "x_copyText": {
+    "message": "Copy Text"
+  },
+  "x_copyLink": {
+    "message": "Copy Link"
+  },
+  "x_copied": {
+    "message": "Copied!"
+  },
+  "x_failed": {
+    "message": "Failed"
+  },
+  "x_open": {
+    "message": "Open ↗"
+  },
+  "x_showMore": {
+    "message": "Show more ($1 remaining)"
+  },
+  "x_liveCollecting": {
+    "message": "Collecting bookmarks..."
+  },
+  "x_liveStop": {
+    "message": "Stop & View Results"
+  },
+  "x_liveLatest": {
+    "message": "Collecting latest $1… $2 / $1 posts"
+  },
+  "x_liveAll": {
+    "message": "Auto-scrolling X… $1 saved posts collected"
+  },
+  "x_subtitle": {
+    "message": "100% local in your browser · Works on x.com/i/history & /i/bookmarks"
+  },
+  "x_close": {
+    "message": "Close (Esc)"
+  },
+  "x_searchPlaceholder": {
+    "message": "Search bookmarks by text, @handle, hashtag, or link..."
+  },
+  "x_filterAll": {
+    "message": "All"
+  },
+  "x_filterPhotos": {
+    "message": "Photos"
+  },
+  "x_filterVideos": {
+    "message": "Videos"
+  },
+  "x_filterLinks": {
+    "message": "Links"
+  },
+  "x_filterText": {
+    "message": "Text"
+  },
+  "x_mediaPhoto": {
+    "message": "Photo"
+  },
+  "x_mediaVideo": {
+    "message": "Video"
+  },
+  "x_mediaLink": {
+    "message": "Link"
+  },
+  "x_mediaText": {
+    "message": "Text"
+  },
+  "x_sortOrder": {
+    "message": "Sort: Saved Order"
+  },
+  "x_sortNewest": {
+    "message": "Sort: Newest Post"
+  },
+  "x_sortOldest": {
+    "message": "Sort: Oldest Post"
+  },
+  "x_sortLikes": {
+    "message": "Sort: Most Likes"
+  },
+  "x_sortReposts": {
+    "message": "Sort: Most Reposts"
+  },
+  "x_sortViews": {
+    "message": "Sort: Most Views"
+  },
+  "x_limitTitle": {
+    "message": "Optional: type how many latest bookmarks to collect (e.g. 50). Leave blank for All."
+  },
+  "x_limitLabel": {
+    "message": "Max:"
+  },
+  "x_limitPlaceholder": {
+    "message": "All"
+  },
+  "x_collectAll": {
+    "message": "Auto-Scroll & Collect All"
+  },
+  "x_collectLatest": {
+    "message": "Auto-Scroll Latest $1"
+  },
+  "x_captureVisible": {
+    "message": "Capture Visible"
+  },
+  "x_saved": {
+    "message": "Saved"
+  },
+  "x_clear": {
+    "message": "Clear"
+  },
+  "x_clearTitle": {
+    "message": "Clear local bookmark cache"
+  },
+  "x_export": {
+    "message": "Export"
+  },
+  "x_headerBtnTitle": {
+    "message": "Search, filter & export your X bookmarks (CSV / JSON / Markdown)"
+  },
+  "x_openFirst": {
+    "message": "Open x.com/i/bookmarks (or x.com/i/history) using the button below, then click Export or this toolbar icon."
+  }
+}
