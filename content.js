@@ -691,6 +691,24 @@
     }
     .x-bm-btn-danger:hover:not(:disabled) { background: #dc2626; }
 
+    /* Export format hover help bar (SaudaLabs standard) */
+    .x-bm-help-bar {
+      background: #f8fafc;
+      border-bottom: 1px solid #e6e8ee;
+      padding: 7px 18px;
+      font-size: 11.5px;
+      line-height: 1.4;
+      color: #475569;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .x-bm-help-title {
+      font-weight: 700;
+      color: #0f172a;
+      font-size: 11.5px;
+    }
+
     .x-bm-body {
       flex: 1;
       overflow-y: auto;
@@ -863,6 +881,7 @@
   let btnHidden = readPref(STORAGE_KEYS.btnHidden);
   let kofiDismissed = readPref(STORAGE_KEYS.kofiDismissed);
   let renderLimit = 100;
+  let hoveredExportKind = null;
 
   // DOM refs
   let launcher = null;
@@ -871,6 +890,8 @@
   let sortSelect = null;
   let filterButtons = {};
   let statusEl = null;
+  let helpTitleEl = null;
+  let helpBodyEl = null;
   let syncBtn = null;
   let scrollBtn = null;
   let stopBtn = null;
@@ -880,6 +901,54 @@
   let mdBtn = null;
   let bodyArea = null;
   let footerArea = null;
+
+  function getExportHelpInfo(kind) {
+    const filtered = getFilteredAndSorted();
+    const count = filtered.length;
+    const postWord = count === 1 ? 'bookmark' : 'bookmarks';
+
+    if (kind === 'csv') {
+      return {
+        title: `Spreadsheet (.csv) — ${count} ${postWord}`,
+        body: `Opens directly in Excel or Google Sheets. Includes ${count} matching ${postWord} with columns: Order, Date, Author, @Handle, Media Type, Likes, Reposts, Replies, Views, Full Text, Expanded Links, and Direct Post URL.`,
+      };
+    }
+    if (kind === 'json') {
+      return {
+        title: `Structured JSON (.json) — ${count} ${postWord}`,
+        body: `Best for full backups, scripts, or importing into other tools. Saves every field (author, date, metrics, text, thumbnails, expanded links, and URL) for ${count} matching ${postWord}.`,
+      };
+    }
+    if (kind === 'md') {
+      return {
+        title: `Markdown (.md) — ${count} ${postWord}`,
+        body: `Ready for Obsidian or Notion. Formats each of the ${count} matching ${postWord} as a clean heading with author, date, full post text, engagement stats, and clickable links.`,
+      };
+    }
+    if (kind === 'sync') {
+      return {
+        title: 'Sync Bookmarks (Local Session)',
+        body: 'Fetches your bookmarks locally using your current X session. Automatically falls back to Scroll & Collect if X restricts direct API pagination.',
+      };
+    }
+    if (kind === 'scroll') {
+      return {
+        title: 'Scroll & Collect (DOM Capture)',
+        body: 'Smoothly scrolls your open X Bookmarks timeline and reads posts directly from the page — works even when X changes its private API.',
+      };
+    }
+    return {
+      title: count ? `Ready to export ${count} matching ${postWord}` : 'Sync your bookmarks to start searching & exporting',
+      body: 'Hover over Sync, Scroll & Collect, CSV, JSON, or Markdown above to see what each option does and which fields are exported.',
+    };
+  }
+
+  function updateExportHelpUI() {
+    if (!helpTitleEl || !helpBodyEl) return;
+    const info = getExportHelpInfo(hoveredExportKind);
+    helpTitleEl.textContent = info.title;
+    helpBodyEl.textContent = info.body;
+  }
 
   function renderLauncher() {
     if (!launcher) return;
@@ -1005,6 +1074,7 @@
     jsonBtn.disabled = noExport;
     mdBtn.disabled = noExport;
     statusEl.textContent = statusMessage + (bookmarks.length ? ` · Showing ${filtered.length} of ${bookmarks.length}` : '');
+    updateExportHelpUI();
   }
 
   function renderList() {
@@ -1153,7 +1223,13 @@
         ? `Stopped at ${bookmarks.length} bookmarks (saved locally).`
         : `Done! ${bookmarks.length} bookmarks synced & saved locally.`;
     } catch (err) {
-      statusMessage = err && err.message ? err.message : 'Sync interrupted.';
+      const msg = err && err.message ? err.message : 'Direct API sync blocked by X.';
+      isSyncing = false;
+      stopRequested = false;
+      statusMessage = `${msg} Switching to Scroll & Collect...`;
+      renderList();
+      await runScrollCollect();
+      return;
     } finally {
       isSyncing = false;
       stopRequested = false;
@@ -1335,13 +1411,37 @@
       renderList();
     };
 
+    const bindHelp = (btn, kind) => {
+      const show = () => {
+        hoveredExportKind = kind;
+        btn.title = getExportHelpInfo(kind).body;
+        updateExportHelpUI();
+      };
+      btn.onmouseenter = show;
+      btn.onfocus = show;
+    };
+    bindHelp(syncBtn, 'sync');
+    bindHelp(scrollBtn, 'scroll');
+    bindHelp(csvBtn, 'csv');
+    bindHelp(jsonBtn, 'json');
+    bindHelp(mdBtn, 'md');
+
+    btnGroup.onmouseleave = () => {
+      hoveredExportKind = null;
+      updateExportHelpUI();
+    };
     btnGroup.append(syncBtn, scrollBtn, stopBtn, csvBtn, jsonBtn, mdBtn, clearBtn);
     syncbar.append(statusEl, btnGroup);
+
+    const helpBar = el('div', 'x-bm-help-bar');
+    helpTitleEl = el('div', 'x-bm-help-title', '');
+    helpBodyEl = el('div', '', '');
+    helpBar.append(helpTitleEl, helpBodyEl);
 
     bodyArea = el('div', 'x-bm-body');
     footerArea = el('div', 'x-bm-footer');
 
-    modal.append(header, controls, syncbar, bodyArea, footerArea);
+    modal.append(header, controls, syncbar, helpBar, bodyArea, footerArea);
     backdrop.appendChild(modal);
     document.body.appendChild(backdrop);
 
@@ -1385,12 +1485,29 @@
     }
   }
 
+  function registerToolbarListener() {
+    const api = typeof browser !== 'undefined' ? browser : (typeof chrome !== 'undefined' ? chrome : null);
+    if (!api || !api.runtime || !api.runtime.onMessage) return;
+    api.runtime.onMessage.addListener((msg) => {
+      if (!msg || msg.type !== 'SAUDALABS_XBM_OPEN') return undefined;
+      if (!isBookmarksRoute()) {
+        return Promise.resolve({
+          opened: false,
+          reason: 'Open x.com/i/bookmarks first (use the button below), then click this toolbar icon to search & export your bookmarks.',
+        });
+      }
+      openModal();
+      return Promise.resolve({ opened: true });
+    });
+  }
+
   function init() {
     injectStyles();
     launcher = el('div');
     launcher.id = 'x-bm-launcher';
     document.body.appendChild(launcher);
     renderLauncher();
+    registerToolbarListener();
     syncRoute();
 
     window.addEventListener('popstate', () => setTimeout(syncRoute, 150));

@@ -1,12 +1,21 @@
 {
   "manifest_version": 2,
   "name": "Bookmarks Search & Export for X (Twitter)",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Search, filter, sort, and export your X (Twitter) bookmarks to CSV, JSON, or Markdown. Filter by media, links, or keyword. 100% local & free.",
   "icons": {
     "48": "icons/icon-48.png",
     "96": "icons/icon-96.png",
     "128": "icons/icon-128.png"
+  },
+  "permissions": ["activeTab"],
+  "browser_action": {
+    "default_icon": {
+      "48": "icons/icon-48.png",
+      "96": "icons/icon-96.png"
+    },
+    "default_title": "Bookmarks Search & Export for X",
+    "default_popup": "popup.html"
   },
   "content_scripts": [
     {
