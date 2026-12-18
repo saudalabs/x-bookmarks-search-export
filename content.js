@@ -31,9 +31,34 @@
       .replace(/[\u0300-\u036f]/g, '');
   }
 
+  // The cache is kept per account: x_bm_local_cache_v1:<handle>
+  let cacheHandle = null;
+
+  function cacheKey() {
+    return cacheHandle ? `${STORAGE_KEYS.cache}:${cacheHandle}` : null;
+  }
+
+  // Handle of the logged-in account, read from the profile link in X's side navigation
+  function detectAccountHandle() {
+    const a = document.querySelector('a[data-testid="AppTabBar_Profile_Link"]');
+    const m = a && (a.getAttribute('href') || '').match(/^\/([A-Za-z0-9_]+)\/?$/);
+    return m ? m[1].toLowerCase() : null;
+  }
+
   function loadCachedBookmarks() {
+    const key = cacheKey();
+    if (!key) return [];
     try {
-      const raw = localStorage.getItem(STORAGE_KEYS.cache);
+      let raw = localStorage.getItem(key);
+      if (!raw) {
+        // The old global cache goes to the first account detected, then it is deleted
+        const legacy = localStorage.getItem(STORAGE_KEYS.cache);
+        if (legacy) {
+          localStorage.setItem(key, legacy);
+          localStorage.removeItem(STORAGE_KEYS.cache);
+          raw = legacy;
+        }
+      }
       if (!raw) return [];
       const parsed = JSON.parse(raw);
       if (!Array.isArray(parsed)) return [];
@@ -47,15 +72,22 @@
     }
   }
 
+  // Returns true only when the whole list was stored
   function saveCachedBookmarks(list) {
+    const key = cacheKey();
+    if (!key) return false;
     try {
       const slim = list.slice(0, 5000).map(({ searchText, ...rest }) => rest);
-      localStorage.setItem(STORAGE_KEYS.cache, JSON.stringify(slim));
-    } catch (_) {}
+      localStorage.setItem(key, JSON.stringify(slim));
+      return list.length <= 5000;
+    } catch (_) {
+      return false;
+    }
   }
 
   function clearCachedBookmarks() {
-    try { localStorage.removeItem(STORAGE_KEYS.cache); } catch (_) {}
+    const key = cacheKey();
+    try { if (key) localStorage.removeItem(key); } catch (_) {}
   }
 
   // Supports both classic /i/bookmarks AND X's unified /i/history (Saved Items / Bookmarks / Likes)
@@ -71,10 +103,22 @@
     if (!str) return 0;
     const raw = String(str).trim().replace(/\u00a0/g, ' ').toUpperCase();
     // Handle Portuguese "1 mil" / "2,3 mil" as well as English "1.2K" / "3M"
-    const milMatch = raw.match(/([\d.,]+)\s*MIL/);
+    const milMatch = raw.match(/([\d.,]+)\s*MIL(?!H)/);
     if (milMatch) {
       const v = parseFloat(milMatch[1].replace(/\./g, '').replace(',', '.'));
       return Number.isNaN(v) ? 0 : Math.round(v * 1000);
+    }
+    // pt-BR "mi" / "milhões" (million) and "bi" / "bilhões" (billion)
+    const bigMatch = raw.match(/([\d.,]+)\s*(MILH(?:ÃO|ÕES)|BILH(?:ÃO|ÕES)|MIO|MI|BI)(?![A-Z])/);
+    if (bigMatch) {
+      const v = parseFloat(bigMatch[1].replace(/\./g, '').replace(',', '.'));
+      const mult = /^B/.test(bigMatch[2]) ? 1e9 : 1e6;
+      return Number.isNaN(v) ? 0 : Math.round(v * mult);
+    }
+    // pt-BR thousands separator: "1.234" or "1,234" with no K/M/B suffix is a whole number
+    const thousands = raw.match(/^(\d{1,3}(?:[.,]\d{3})+)(?![\d.,])\s*([A-Z]*)/);
+    if (thousands && !/^[KMB]$/.test(thousands[2])) {
+      return parseInt(thousands[1].replace(/[.,]/g, ''), 10);
     }
     const m = raw.replace(/,/g, '').match(/([\d.]+)\s*([KMB])?/);
     if (!m) return 0;
@@ -98,6 +142,12 @@
     const d = new Date(ts);
     if (Number.isNaN(d.getTime())) return '';
     return d.toISOString().slice(0, 10);
+  }
+
+  // Stops spreadsheets from running post text or names that start with = + - @ as formulas
+  function csvText(value) {
+    const str = String(value ?? '');
+    return /^[=+\-@\t\r]/.test(str) ? "'" + str : str;
   }
 
   function csvCell(value) {
@@ -151,6 +201,16 @@
     return node;
   }
 
+  // Text of a node, keeping emoji (X draws them as <img alt="...">)
+  function nodeText(node) {
+    if (node.nodeType === 3) return node.data;
+    if (node.nodeType !== 1) return '';
+    if (node.tagName === 'IMG') return node.getAttribute('alt') || '';
+    let out = '';
+    node.childNodes.forEach((c) => { out += nodeText(c); });
+    return out;
+  }
+
   // ---------- Resilient Live DOM Tweet Collector ----------
   function parseVisibleTweetsFromDom(existingMap, nextOrderRef) {
     const articles = document.querySelectorAll('article[data-testid="tweet"], article[role="article"]');
@@ -182,13 +242,13 @@
       let authorName = handleRaw;
       if (userNameBlock) {
         const nameSpans = Array.from(userNameBlock.querySelectorAll('span'))
-          .map((s) => (s.textContent || '').trim())
+          .map((s) => nodeText(s).trim())
           .filter((t) => t && !t.startsWith('@') && t !== '·');
         if (nameSpans.length > 0) authorName = nameSpans[0];
       }
 
       const textEl = art.querySelector('[data-testid="tweetText"]');
-      const text = textEl ? textEl.textContent.trim() : '';
+      const text = textEl ? nodeText(textEl).trim() : '';
 
       const iso = timeEl ? timeEl.getAttribute('datetime') : '';
       const ts = iso ? Date.parse(iso) || 0 : 0;
@@ -200,7 +260,8 @@
       const links = [];
       if (textEl) {
         textEl.querySelectorAll('a[href^="http"]').forEach((a) => {
-          const val = (a.textContent && /^https?:\/\//i.test(a.textContent.trim())) ? a.textContent.trim() : a.href;
+          const shown = (a.textContent || '').trim();
+          const val = (/^https?:\/\//i.test(shown) && !shown.includes('…')) ? shown : a.href;
           if (val && !links.includes(val)) links.push(val);
         });
       }
@@ -267,14 +328,14 @@
       rows.push([
         b.order + 1,
         formatIsoDate(b.ts),
-        b.authorName,
+        csvText(b.authorName),
         b.handle,
         b.mediaType,
         b.likes,
         b.reposts,
         b.replies,
         b.views,
-        b.text,
+        csvText(b.text),
         (b.links || []).join(' | '),
         b.url,
       ].map(csvCell).join(','));
@@ -785,15 +846,13 @@
   }
 
   // ---------- App State ----------
-  let bookmarks = loadCachedBookmarks();
+  let bookmarks = [];
   let searchQuery = '';
   let mediaFilter = 'All';
   let sortBy = 'order';
   let isSyncing = false;
   let stopRequested = false;
-  let statusMessage = bookmarks.length
-    ? `Loaded ${bookmarks.length} saved posts from local cache.`
-    : 'Click "Auto-Scroll & Collect" to capture all your bookmarks locally.';
+  let statusMessage = 'Click "Auto-Scroll & Collect" to capture all your bookmarks locally.';
   let btnHidden = readPref(STORAGE_KEYS.btnHidden);
   let kofiDismissed = readPref(STORAGE_KEYS.kofiDismissed);
   let renderLimit = 100;
@@ -821,6 +880,20 @@
   let mdBtn = null;
   let bodyArea = null;
   let footerArea = null;
+
+  // Loads the cache of the logged-in account; reloads it if the account changes
+  function refreshCacheOwner() {
+    const handle = detectAccountHandle();
+    if (!handle || handle === cacheHandle) return;
+    const memory = cacheHandle ? [] : bookmarks;
+    cacheHandle = handle;
+    const stored = loadCachedBookmarks();
+    const ids = new Set(stored.map((b) => b.id));
+    bookmarks = stored.concat(memory.filter((b) => !ids.has(b.id))).map((b, i) => ({ ...b, order: i }));
+    if (bookmarks.length && !isSyncing) {
+      statusMessage = `Loaded ${bookmarks.length} saved posts from local cache.`;
+    }
+  }
 
   function harvestVisibleNow(silent = false) {
     if (!isBookmarksRoute()) return 0;
@@ -1116,43 +1189,64 @@
     ensureLiveBar();
     liveBar.classList.add('x-bm-active');
 
-    const map = new Map(bookmarks.map((b) => [b.id, b]));
-    const nextOrderRef = { value: bookmarks.length };
-    const startCount = bookmarks.length;
+    refreshCacheOwner();
+    // "Latest N" starts from the top and counts only this run; "All" keeps adding to the cache
     const goal = collectTargetCount > 0 ? collectTargetCount : 0;
+    const cached = bookmarks.slice();
+    const map = goal > 0 ? new Map() : new Map(bookmarks.map((b) => [b.id, b]));
+    const nextOrderRef = { value: goal > 0 ? 0 : bookmarks.length };
     let idleRounds = 0;
+    let rounds = 0;
+    let leftPage = false;
+    let cacheOk = true;
+
+    const mergeRun = () => {
+      const run = Array.from(map.values()).sort((a, b) => a.order - b.order);
+      if (goal > 0) {
+        const ids = new Set(run.map((b) => b.id));
+        bookmarks = run.concat(cached.filter((b) => !ids.has(b.id))).map((b, i) => ({ ...b, order: i }));
+      } else {
+        bookmarks = run;
+      }
+    };
 
     try {
-      while (!stopRequested && idleRounds < 6) {
+      window.scrollTo(0, 0);
+      await sleep(1000);
+      while (!stopRequested && idleRounds < 8) {
+        if (!isBookmarksRoute()) { leftPage = true; break; }
         const added = parseVisibleTweetsFromDom(map, nextOrderRef);
         if (added > 0) {
-          idleRounds = 0;
-          bookmarks = Array.from(map.values()).sort((a, b) => a.order - b.order);
-          saveCachedBookmarks(bookmarks);
-        } else {
-          idleRounds++;
+          mergeRun();
+          if (rounds % 10 === 0) cacheOk = saveCachedBookmarks(bookmarks) && cacheOk;
         }
-        const collectedThisRun = bookmarks.length - startCount;
+        rounds++;
+        const collected = goal > 0 ? map.size : bookmarks.length;
         liveBarText.textContent = goal > 0
-          ? `Collecting latest ${goal}… ${Math.min(bookmarks.length, goal)} / ${goal} posts`
+          ? `Collecting latest ${goal}… ${Math.min(collected, goal)} / ${goal} posts`
           : `Auto-scrolling X… ${bookmarks.length} saved posts collected`;
 
-        if (goal > 0 && (bookmarks.length >= goal || collectedThisRun >= goal)) {
+        if (goal > 0 && collected >= goal) {
           break;
         }
 
         const beforeY = window.scrollY;
         window.scrollBy({ top: Math.max(760, Math.round(window.innerHeight * 0.85)), behavior: 'smooth' });
         await sleep(1150);
-        if (window.scrollY === beforeY && added === 0) {
-          idleRounds++;
-        }
+        if (added === 0 && window.scrollY === beforeY) idleRounds++;
+        else idleRounds = 0;
       }
-      statusMessage = stopRequested
-        ? `Stopped at ${bookmarks.length} bookmarks (saved locally).`
-        : goal > 0
-          ? `Done! Collected up to ${goal} bookmarks (${bookmarks.length} saved locally).`
-          : `Finished! ${bookmarks.length} bookmarks collected & saved locally.`;
+      cacheOk = saveCachedBookmarks(bookmarks) && cacheOk;
+      statusMessage = leftPage
+        ? `Stopped: you left the bookmarks page. ${bookmarks.length} bookmarks kept (saved locally).`
+        : stopRequested
+          ? `Stopped at ${bookmarks.length} bookmarks (saved locally).`
+          : goal > 0
+            ? `Done! Collected up to ${goal} bookmarks (${bookmarks.length} saved locally).`
+            : `Finished! ${bookmarks.length} bookmarks collected & saved locally.`;
+      if (!cacheOk) {
+        statusMessage += ' The local cache is full or unavailable, so export now to keep everything.';
+      }
     } finally {
       isSyncing = false;
       stopRequested = false;
@@ -1161,10 +1255,18 @@
     }
   }
 
+  const flashState = new WeakMap();
+
   function flashButton(btn, label) {
-    const orig = btn.textContent;
+    const prev = flashState.get(btn);
+    const orig = prev ? prev.orig : btn.textContent;
+    if (prev) clearTimeout(prev.timer);
     btn.textContent = label;
-    setTimeout(() => { btn.textContent = orig; }, 1400);
+    const timer = setTimeout(() => {
+      btn.textContent = orig;
+      flashState.delete(btn);
+    }, 1400);
+    flashState.set(btn, { orig, timer });
   }
 
   function buildModal() {
@@ -1355,6 +1457,7 @@
   }
 
   function openModal() {
+    if (!isSyncing) refreshCacheOwner();
     buildModal();
     if (isBookmarksRoute()) {
       harvestVisibleNow(false);
@@ -1407,6 +1510,7 @@
   }
 
   function syncRoute() {
+    if (!isSyncing) refreshCacheOwner();
     const visible = isBookmarksRoute();
     const headerMounted = mountNativeHeaderButton();
     if (launcher) {
