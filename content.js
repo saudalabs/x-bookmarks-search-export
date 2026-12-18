@@ -1,18 +1,26 @@
 (() => {
+  // Everything lives in one function scope, so X's own scripts never see our variables
+  // and we never trip over theirs. It is the polite way to be a guest on someone else's page.
   'use strict';
 
+  // Injected twice? Then the second copy leaves quietly. Two exporters would just argue.
   if (window.__X_BOOKMARKS_EXPORTER_LOADED__) return;
   window.__X_BOOKMARKS_EXPORTER_LOADED__ = true;
 
+  // The tip jar. It opens in a new tab and never follows you around.
   const KOFI_URL = 'https://ko-fi.com/saudalabs';
+  // localStorage keys. The bookmark cache gets the account handle appended, so two accounts
+  // on the same browser do not end up sharing a shelf.
   const STORAGE_KEYS = {
     btnHidden: 'x_bm_btn_hidden',
     kofiDismissed: 'x_bm_kofi_dismissed',
     cache: 'x_bm_local_cache_v1',
   };
 
+  // Poor man's pause button for the scroll loop.
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+  // Firefox calls it browser, Chromium calls it chrome. Same i18n, different coat.
   const i18nApi = (typeof browser !== 'undefined' && browser.i18n)
     ? browser.i18n
     : (typeof chrome !== 'undefined' && chrome.i18n ? chrome.i18n : null);
@@ -26,6 +34,7 @@
     return msg || key;
   }
 
+  // Browser language, used for dates and big numbers so they look familiar to the reader.
   function uiLang() {
     try {
       return (i18nApi && i18nApi.getUILanguage()) || navigator.language || 'en-US';
@@ -34,6 +43,7 @@
     }
   }
 
+  // Media kinds stay English in the data (filters, CSV, JSON); only the labels on screen are translated.
   const MEDIA_LABEL_KEYS = { Photo: 'x_mediaPhoto', Video: 'x_mediaVideo', Link: 'x_mediaLink', Text: 'x_mediaText' };
   const FILTER_LABEL_KEYS = { All: 'x_filterAll', Photo: 'x_filterPhotos', Video: 'x_filterVideos', Link: 'x_filterLinks', Text: 'x_filterText' };
 
@@ -41,6 +51,7 @@
     return MEDIA_LABEL_KEYS[kind] ? t(MEDIA_LABEL_KEYS[kind]) : kind;
   }
 
+  // Tiny on/off preferences kept in localStorage. Private browsing may refuse; we shrug and carry on.
   function readPref(key) {
     try { return localStorage.getItem(key) === '1'; } catch (_) { return false; }
   }
@@ -52,6 +63,7 @@
     } catch (_) {}
   }
 
+  // Lowercase and strip accents, so searching "cafe" also finds "café" (and nobody has to care).
   function normalizeSearch(str) {
     return (str || '')
       .toLowerCase()
@@ -60,19 +72,24 @@
   }
 
   // The cache is kept per account: x_bm_local_cache_v1:<handle>
+  // Which account the cache belongs to. Unknown until X's side menu has shown up.
   let cacheHandle = null;
 
+  // Storage key for the current account, or null while we do not know who is logged in.
   function cacheKey() {
     return cacheHandle ? `${STORAGE_KEYS.cache}:${cacheHandle}` : null;
   }
 
   // Handle of the logged-in account, read from the profile link in X's side navigation
+  // X shows the profile link in its side navigation; its href is the logged-in handle.
   function detectAccountHandle() {
     const a = document.querySelector('a[data-testid="AppTabBar_Profile_Link"]');
     const m = a && (a.getAttribute('href') || '').match(/^\/([A-Za-z0-9_]+)\/?$/);
     return m ? m[1].toLowerCase() : null;
   }
 
+  // Reads this account's cache. The first account detected also inherits the old shared cache,
+  // which is then deleted, so nothing saved before the per-account change is lost.
   function loadCachedBookmarks() {
     const key = cacheKey();
     if (!key) return [];
@@ -113,6 +130,7 @@
     }
   }
 
+  // Forgets the cache of the current account only.
   function clearCachedBookmarks() {
     const key = cacheKey();
     try { if (key) localStorage.removeItem(key); } catch (_) {}
@@ -123,10 +141,13 @@
     return /^\/i\/(bookmarks|history)(\/|$)/i.test(location.pathname);
   }
 
+  // Thousands separators for the Markdown export and the cards.
   function formatNumber(n) {
     return (Number(n) || 0).toLocaleString('en-US');
   }
 
+  // Turns the counters X prints ("1.2K", "2,3 mil", "1,2 mi", "1.234") back into plain numbers.
+  // English and Brazilian Portuguese write them differently, so both are handled here.
   function parseCompactCount(str) {
     if (!str) return 0;
     const raw = String(str).trim().replace(/\u00a0/g, ' ').toUpperCase();
@@ -158,6 +179,7 @@
     return Math.round(val);
   }
 
+  // Human date for the cards, in the browser's language.
   function formatDate(ts) {
     if (!ts) return '';
     const d = new Date(ts);
@@ -165,6 +187,7 @@
     return d.toLocaleDateString(uiLang(), { month: 'short', day: 'numeric', year: 'numeric' });
   }
 
+  // YYYY-MM-DD for exports: boring, sortable and understood everywhere.
   function formatIsoDate(ts) {
     if (!ts) return '';
     const d = new Date(ts);
@@ -178,6 +201,7 @@
     return /^[=+\-@\t\r]/.test(str) ? "'" + str : str;
   }
 
+  // Quotes a cell only when it has to (commas, quotes, line breaks).
   function csvCell(value) {
     const str = String(value ?? '');
     if (/[",\r\n]/.test(str)) {
@@ -186,6 +210,7 @@
     return str;
   }
 
+  // Modern clipboard first; if the page refuses, the old hidden-textarea trick still works.
   async function copyToClipboard(text) {
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -210,6 +235,7 @@
     }
   }
 
+  // Saves text as a file without a server: a temporary link, one click, then clean up.
   function downloadBlob(filename, contentStr, mimeType) {
     const blob = new Blob([contentStr], { type: mimeType });
     const url = URL.createObjectURL(blob);
@@ -222,6 +248,7 @@
     setTimeout(() => URL.revokeObjectURL(url), 1500);
   }
 
+  // Shorthand for making an element. textContent only, never innerHTML, so tweet text cannot sneak in markup.
   function el(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -240,6 +267,9 @@
   }
 
   // ---------- Resilient Live DOM Tweet Collector ----------
+  // Reads the posts currently on screen. X recycles its list while you scroll, so this runs often
+  // and skips ids it already knows. Selectors lean on data-testid, which changes less than class names
+  // (less, not never: if X redesigns, this is the first place to look).
   function parseVisibleTweetsFromDom(existingMap, nextOrderRef) {
     const articles = document.querySelectorAll('article[data-testid="tweet"], article[role="article"]');
     let added = 0;
@@ -349,6 +379,7 @@
   }
 
   // ---------- Exporters (CSV / JSON / Markdown) ----------
+  // The BOM at the front makes Excel read the file as UTF-8 instead of turning accents into confetti.
   function buildCsv(items) {
     const header = ['Order', 'Date', 'Author', 'Handle', 'Media', 'Likes', 'Reposts', 'Replies', 'Views', 'Text', 'Links', 'URL'];
     const rows = [header.join(',')];
@@ -371,6 +402,7 @@
     return '\uFEFF' + rows.join('\r\n') + '\r\n';
   }
 
+  // Every field except the search helper, plus a readable date.
   function buildJson(items) {
     const clean = items.map(({ searchText, ...rest }) => ({
       ...rest,
@@ -379,6 +411,7 @@
     return JSON.stringify(clean, null, 2);
   }
 
+  // Notes-friendly export. The headings stay in English on purpose so files look the same for everyone.
   function buildMarkdown(items) {
     const lines = [
       '# X (Twitter) Bookmarks Export',
@@ -408,6 +441,7 @@
   }
 
   // ---------- Scoped Styles ----------
+  // All CSS lives here, prefixed x-bm- so it cannot touch X's own styling (and vice versa).
   const STYLES = `
     /* Native header button inside X History / Bookmarks bar */
     .x-bm-header-btn {
@@ -865,6 +899,7 @@
     .x-bm-footer-mini a:hover { text-decoration: underline; }
   `;
 
+  // Adds the stylesheet once.
   function injectStyles() {
     if (document.getElementById('x-bm-styles')) return;
     const style = document.createElement('style');
@@ -874,10 +909,12 @@
   }
 
   // ---------- App State ----------
+  // The whole collection, in memory. The cache on disk is only a copy.
   let bookmarks = [];
   let searchQuery = '';
   let mediaFilter = 'All';
   let sortBy = 'order';
+  // True while auto-scroll is running; several buttons politely step aside.
   let isSyncing = false;
   let stopRequested = false;
   let statusMessage = t('x_statusHint');
@@ -910,6 +947,8 @@
   let footerArea = null;
 
   // Loads the cache of the logged-in account; reloads it if the account changes
+  // Loads the cache of whoever is logged in, and swaps it if they switch accounts.
+  // Anything harvested before we knew the account is kept and merged in.
   function refreshCacheOwner() {
     const handle = detectAccountHandle();
     if (!handle || handle === cacheHandle) return;
@@ -923,6 +962,7 @@
     }
   }
 
+  // Quietly grabs what is on screen right now. Only does anything on the bookmarks page.
   function harvestVisibleNow(silent = false) {
     if (!isBookmarksRoute()) return 0;
     const map = new Map(bookmarks.map((b) => [b.id, b]));
@@ -938,6 +978,7 @@
     return added;
   }
 
+  // Text for the explanation bar: it changes with whichever button the mouse is hovering.
   function getExportHelpInfo(kind) {
     const filtered = getFilteredAndSorted();
     const count = filtered.length;
@@ -980,6 +1021,7 @@
     };
   }
 
+  // Pushes the current help text into the bar.
   function updateExportHelpUI() {
     if (!helpTitleEl || !helpBodyEl) return;
     const info = getExportHelpInfo(hoveredExportKind);
@@ -987,6 +1029,7 @@
     helpBodyEl.textContent = info.body;
   }
 
+  // The floating button, in its normal or tucked-away form.
   function renderLauncher() {
     if (!launcher) return;
     launcher.replaceChildren();
@@ -1026,6 +1069,7 @@
     launcher.appendChild(pill);
   }
 
+  // Ko-fi card the first time; after it is dismissed, a single discreet line.
   function renderFooter() {
     if (!footerArea) return;
     footerArea.replaceChildren();
@@ -1068,6 +1112,7 @@
     }
   }
 
+  // Applies the media filter, the search words (all must match) and the chosen sort.
   function getFilteredAndSorted() {
     const q = normalizeSearch(searchQuery.trim());
     let list = bookmarks;
@@ -1090,6 +1135,7 @@
     return sorted;
   }
 
+  // Enables or disables buttons and refreshes the status line.
   function updateControlsState() {
     const filtered = getFilteredAndSorted();
     collectBtn.disabled = isSyncing || !isBookmarksRoute();
@@ -1103,6 +1149,8 @@
     updateExportHelpUI();
   }
 
+  // Draws the cards. Only the first batch is rendered; the rest waits behind "Show more",
+  // because thousands of DOM nodes make any browser sigh.
   function renderList() {
     if (!bodyArea) return;
     bodyArea.replaceChildren();
@@ -1197,6 +1245,7 @@
     }
   }
 
+  // The slim progress bar at the bottom of the page while auto-scroll works.
   function ensureLiveBar() {
     if (liveBar) return;
     liveBar = el('div');
@@ -1209,6 +1258,10 @@
     document.body.appendChild(liveBar);
   }
 
+  // The main trick: scroll X by itself and collect posts as they appear.
+  // It starts at the top, stops on its own after several rounds with nothing new, when the requested
+  // number is reached, when you press Stop, or when you leave the bookmarks page (so it never
+  // harvests the Home timeline by accident).
   async function runAutoScrollCollect() {
     if (isSyncing || !isBookmarksRoute()) return;
     isSyncing = true;
@@ -1285,8 +1338,11 @@
     }
   }
 
+  // Remembers each button's real label while it is showing a temporary one, so two quick clicks
+  // cannot leave it stuck on "Saved" forever.
   const flashState = new WeakMap();
 
+  // Shows a short confirmation on a button, then puts the original label back.
   function flashButton(btn, label) {
     const prev = flashState.get(btn);
     const orig = prev ? prev.orig : btn.textContent;
@@ -1299,6 +1355,7 @@
     flashState.set(btn, { orig, timer });
   }
 
+  // Builds the main window once; after that it is only hidden and shown.
   function buildModal() {
     if (backdrop) return;
     backdrop = el('div');
@@ -1488,6 +1545,7 @@
     renderList();
   }
 
+  // Shows the window, picking up whatever is on screen first.
   function openModal() {
     if (!isSyncing) refreshCacheOwner();
     buildModal();
@@ -1499,10 +1557,13 @@
     setTimeout(() => { if (searchInput) searchInput.focus(); }, 60);
   }
 
+  // Hides the window. Nothing is destroyed, the data stays.
   function closeModal() {
     if (backdrop) backdrop.classList.remove('x-bm-open');
   }
 
+  // Tries to put an Export button inside X's own header. X rearranges that header now and then,
+  // so if the spot cannot be found the floating button takes over.
   function mountNativeHeaderButton() {
     if (!isBookmarksRoute()) {
       const old = document.getElementById('x-bm-native-header-btn');
@@ -1541,6 +1602,8 @@
     return true;
   }
 
+  // X is a single-page app and never really reloads, so this runs on a timer and after navigation
+  // to notice where we are.
   function syncRoute() {
     if (!isSyncing) refreshCacheOwner();
     const visible = isBookmarksRoute();
@@ -1554,6 +1617,7 @@
     }
   }
 
+  // Answers the toolbar icon: open the window, or explain where to go first.
   function registerToolbarListener() {
     const api = typeof browser !== 'undefined' ? browser : (typeof chrome !== 'undefined' ? chrome : null);
     if (!api || !api.runtime || !api.runtime.onMessage) return;
@@ -1571,6 +1635,7 @@
     });
   }
 
+  // Start-up: styles, floating button, toolbar listener, then keep an eye on the route.
   function init() {
     injectStyles();
     launcher = el('div');
@@ -1589,4 +1654,6 @@
   } else {
     init();
   }
+  // You read the whole file. That deserves a coffee, and the Ko-fi link above is right there.
+
 })();
