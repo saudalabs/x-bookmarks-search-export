@@ -1,0 +1,41 @@
+# Bookmarks Search & Export for X (Firefox Extension)
+
+![Privacy: 100% Local](https://img.shields.io/badge/privacy-100%25%20local-2ea44f)
+![Data Collection: None](https://img.shields.io/badge/data%20collection-none-blue)
+![Firefox 140+](https://img.shields.io/badge/firefox-140%2B-FF7139)
+![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)
+
+Search, filter, sort, and export your X (Twitter) bookmarks & saved posts to **CSV**, **JSON**, or **Markdown** — **100% locally in Firefox**, with zero third-party APIs or tracking.
+
+![Bookmarks Search & Export for X Preview](docs/screenshot-1-main.png)
+
+## Features
+
+- **Modern X support**: works seamlessly on both `x.com/i/history` (*Saved Items / Likes*) and classic `x.com/i/bookmarks`.
+- **Resilient Auto-Scroll & Collect**: collapses into a slim floating progress bar while X loads your saved timeline natively — immune to private GraphQL changes. Stop anytime without losing progress.
+- **Instant local cache**: already-collected bookmarks load immediately on revisit, even for quick offline searching.
+- **Search, Filter & Sort**:
+  - Instant search across post text, author name, `@handle`, hashtags, and expanded links.
+  - Filter by **Photos**, **Videos**, **Links**, or **Text-only**.
+  - Sort by **Saved Order**, **Newest**, **Oldest**, **Most Likes**, **Most Reposts**, or **Most Views**.
+- **3 Export Formats** (with live hover explanations):
+  - **CSV (`.csv`)** — ready for Excel and Google Sheets.
+  - **JSON (`.json`)** — full structured backup.
+  - **Markdown (`.md`)** — Obsidian & Notion ready with headings, stats, and clickable links.
+
+## Privacy & Security
+
+- Zero telemetry, zero external servers, zero credential sharing (`data_collection_permissions: { required: ["none"] }`).
+- Zero `innerHTML` usage — pure DOM construction (`document.createElement` + `textContent`).
+- Minimal permission: only `activeTab` for toolbar icon activation.
+
+## Load Locally in Firefox
+
+1. Clone or download this repository.
+2. Open `about:debugging#/runtime/this-firefox` in Firefox.
+3. Click **Load Temporary Add-on…** and select `manifest.json`.
+
+## Support
+
+Built by **SaudaLabs** — 100% free & open source.
+If it saved you time or you'd like to request a tweak: [☕ Support on Ko-fi](https://ko-fi.com/saudalabs)

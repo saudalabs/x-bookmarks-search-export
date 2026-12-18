@@ -346,8 +346,8 @@
 
     #x-bm-launcher {
       position: fixed;
-      bottom: 22px;
-      right: 22px;
+      top: 10px;
+      right: 18px;
       z-index: 99990;
       display: none;
       align-items: center;
@@ -1320,9 +1320,12 @@
     }
     // Mount cleanly inside the top sticky header of x.com/i/history or /i/bookmarks
     const primaryCol = document.querySelector('[data-testid="primaryColumn"]');
-    const stickyBar = primaryCol && primaryCol.querySelector('h2[role="heading"]')?.closest('div[style], div');
-    const searchBtn = primaryCol && primaryCol.querySelector('button[aria-label*="Search" i], button[aria-label*="Buscar" i], a[href*="search"]');
-    const targetParent = (searchBtn && searchBtn.parentElement) || (stickyBar && stickyBar.parentElement);
+    if (!primaryCol) return false;
+    const searchBtn = primaryCol.querySelector('button[aria-label*="Search" i], button[aria-label*="Buscar" i], a[href*="search"], svg path[d*="M10.25 3.75"]')?.closest('button, a');
+    const heading = primaryCol.querySelector('h2[role="heading"]');
+    const targetParent =
+      (searchBtn && searchBtn.parentElement) ||
+      (heading && heading.closest('div[style*="align-items"], div[class]')?.parentElement);
     if (!targetParent) return false;
 
     let btn = document.getElementById('x-bm-native-header-btn');
@@ -1349,8 +1352,11 @@
 
   function syncRoute() {
     const visible = isBookmarksRoute();
-    mountNativeHeaderButton();
-    if (launcher) launcher.classList.toggle('x-bm-visible', visible);
+    const headerMounted = mountNativeHeaderButton();
+    if (launcher) {
+      // Top-right pill only shows as clean fallback if header button wasn't mounted
+      launcher.classList.toggle('x-bm-visible', visible && !headerMounted);
+    }
     if (visible && !isSyncing) {
       harvestVisibleNow(true);
     }
