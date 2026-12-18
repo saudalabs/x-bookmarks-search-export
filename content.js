@@ -592,6 +592,29 @@
       color: #ffffff;
     }
     .x-bm-btn-primary:hover:not(:disabled) { background: #1484cf; border-color: #1484cf; }
+    .x-bm-limit-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: #ffffff;
+      border: 1px solid #cfd6e1;
+      border-radius: 8px;
+      padding: 2px 6px 2px 8px;
+      font-size: 11.5px;
+      color: #475569;
+      font-weight: 600;
+    }
+    .x-bm-limit-input {
+      width: 54px;
+      border: none;
+      outline: none;
+      font-size: 12px;
+      font-weight: 700;
+      color: #0f1419;
+      background: transparent;
+      font-family: inherit;
+      text-align: center;
+    }
 
     .x-bm-help-bar {
       background: #f8fafc;
@@ -776,6 +799,7 @@
   let renderLimit = 100;
   let hoveredExportKind = null;
   let searchTimer = null;
+  let collectTargetCount = 0; // 0 = All, >0 = stop after N posts
 
   // DOM refs
   let launcher = null;
@@ -788,6 +812,7 @@
   let statusEl = null;
   let helpTitleEl = null;
   let helpBodyEl = null;
+  let limitInput = null;
   let collectBtn = null;
   let captureVisibleBtn = null;
   let clearBtn = null;
@@ -836,9 +861,10 @@
       };
     }
     if (kind === 'collect') {
+      const targetTxt = collectTargetCount > 0 ? `the latest ${collectTargetCount} bookmarks` : 'all your bookmarks';
       return {
-        title: 'Auto-Scroll & Collect All (100% Native & Resilient)',
-        body: 'Minimizes this window into a slim bottom bar, smoothly scrolls your X Bookmarks / History list so X loads every page natively, and reopens with everything saved locally.',
+        title: `Auto-Scroll & Collect (${collectTargetCount > 0 ? `Latest ${collectTargetCount}` : 'All'})`,
+        body: `Minimizes this window into a slim bottom bar, smoothly scrolls X to capture ${targetTxt} natively, and reopens automatically when done. Leave "Max" empty to collect everything.`,
       };
     }
     if (kind === 'visible') {
@@ -1092,6 +1118,8 @@
 
     const map = new Map(bookmarks.map((b) => [b.id, b]));
     const nextOrderRef = { value: bookmarks.length };
+    const startCount = bookmarks.length;
+    const goal = collectTargetCount > 0 ? collectTargetCount : 0;
     let idleRounds = 0;
 
     try {
@@ -1104,7 +1132,14 @@
         } else {
           idleRounds++;
         }
-        liveBarText.textContent = `Auto-scrolling X… ${bookmarks.length} saved posts collected`;
+        const collectedThisRun = bookmarks.length - startCount;
+        liveBarText.textContent = goal > 0
+          ? `Collecting latest ${goal}… ${Math.min(bookmarks.length, goal)} / ${goal} posts`
+          : `Auto-scrolling X… ${bookmarks.length} saved posts collected`;
+
+        if (goal > 0 && (bookmarks.length >= goal || collectedThisRun >= goal)) {
+          break;
+        }
 
         const beforeY = window.scrollY;
         window.scrollBy({ top: Math.max(760, Math.round(window.innerHeight * 0.85)), behavior: 'smooth' });
@@ -1115,7 +1150,9 @@
       }
       statusMessage = stopRequested
         ? `Stopped at ${bookmarks.length} bookmarks (saved locally).`
-        : `Finished! ${bookmarks.length} bookmarks collected & saved locally.`;
+        : goal > 0
+          ? `Done! Collected up to ${goal} bookmarks (${bookmarks.length} saved locally).`
+          : `Finished! ${bookmarks.length} bookmarks collected & saved locally.`;
     } finally {
       isSyncing = false;
       stopRequested = false;
@@ -1205,6 +1242,25 @@
     statusEl = el('div', 'x-bm-status-text', statusMessage);
 
     const btnGroup = el('div', 'x-bm-btn-group');
+
+    const limitWrap = el('label', 'x-bm-limit-wrap');
+    limitWrap.title = 'Optional: type how many latest bookmarks to collect (e.g. 50). Leave blank for All.';
+    limitWrap.appendChild(document.createTextNode('Max:'));
+    limitInput = el('input', 'x-bm-limit-input');
+    limitInput.type = 'number';
+    limitInput.min = '1';
+    limitInput.max = '5000';
+    limitInput.placeholder = 'All';
+    limitInput.oninput = () => {
+      const v = parseInt(limitInput.value, 10);
+      collectTargetCount = Number.isFinite(v) && v > 0 ? v : 0;
+      collectBtn.textContent = collectTargetCount > 0
+        ? `Auto-Scroll Latest ${collectTargetCount}`
+        : 'Auto-Scroll & Collect All';
+      updateExportHelpUI();
+    };
+    limitWrap.appendChild(limitInput);
+
     collectBtn = el('button', 'x-bm-btn x-bm-btn-primary', 'Auto-Scroll & Collect All');
     collectBtn.type = 'button';
     collectBtn.onclick = () => runAutoScrollCollect();
@@ -1273,7 +1329,7 @@
       hoveredExportKind = null;
       updateExportHelpUI();
     };
-    btnGroup.append(collectBtn, captureVisibleBtn, csvBtn, jsonBtn, mdBtn, clearBtn);
+    btnGroup.append(limitWrap, collectBtn, captureVisibleBtn, csvBtn, jsonBtn, mdBtn, clearBtn);
     syncbar.append(statusEl, btnGroup);
 
     const helpBar = el('div', 'x-bm-help-bar');

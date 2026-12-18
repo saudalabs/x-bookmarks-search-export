@@ -2,5 +2,6 @@
 *.xpi
 *.har
 amo-assets/
+release/
 .DS_Store
 Thumbs.db
