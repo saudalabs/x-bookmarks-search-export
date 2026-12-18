@@ -1,4 +1,6 @@
 *.zip
 *.xpi
+*.har
+amo-assets/
 .DS_Store
 Thumbs.db
