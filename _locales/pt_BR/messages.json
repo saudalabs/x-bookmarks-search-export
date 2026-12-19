@@ -24,13 +24,13 @@
     "message": "Abrir Itens salvos / Histórico do X ↗"
   },
   "x_popupKofi": {
-    "message": "☕ Apoie no Ko-fi ↗"
+    "message": "☕ Apoie ou peça recurso novo, ajuste ou app novo ↗"
   },
   "x_popupIndie": {
     "message": "☕ SaudaLabs · Indie"
   },
   "x_kofiSupportMini": {
-    "message": "☕ Apoie ou peça recursos no Ko-fi ↗"
+    "message": "☕ Apoie ou peça recurso novo, ajuste ou app novo no Ko-fi ↗"
   },
   "x_statusHint": {
     "message": "Clique em \"Rolar e coletar\" para capturar todos os seus itens salvos aqui no navegador."
@@ -58,6 +58,9 @@
   },
   "x_statusDone": {
     "message": "Pronto! Coletou até $1 itens salvos ($2 guardados localmente)."
+  },
+  "x_statusNoneFound": {
+    "message": "Nenhum card de item salvo foi detectado aqui. Confira se a aba de Salvos está aberta e visível e tente de novo."
   },
   "x_statusFinished": {
     "message": "Concluído! $1 itens salvos coletados e guardados localmente."
@@ -135,10 +138,10 @@
     "message": "☕ 100% grátis, aberto e privado, feito por um criador independente (SaudaLabs)"
   },
   "x_kofiText": {
-    "message": "Economizou tempo ou quer um recurso novo ou um ajuste sob medida? Diga oi ou apoie o desenvolvimento no Ko-fi."
+    "message": "Economizou tempo ou quer um recurso novo, ajuste ou app novo? Diga oi ou apoie o desenvolvimento no Ko-fi."
   },
   "x_kofiSupport": {
-    "message": "☕ Apoie ou peça no Ko-fi ↗"
+    "message": "☕ Apoie ou peça recurso novo, ajuste ou app novo ↗"
   },
   "x_kofiDismiss": {
     "message": "Dispensar o cartão de apoio"

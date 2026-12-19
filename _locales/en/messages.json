@@ -24,13 +24,13 @@
     "message": "Open X Bookmarks / History ↗"
   },
   "x_popupKofi": {
-    "message": "☕ Support on Ko-fi ↗"
+    "message": "☕ Support or request a new feature, tweak, or new app ↗"
   },
   "x_popupIndie": {
     "message": "☕ SaudaLabs · Indie"
   },
   "x_kofiSupportMini": {
-    "message": "☕ Support or request features on Ko-fi ↗"
+    "message": "☕ Support or request a new feature, tweak, or new app on Ko-fi ↗"
   },
   "x_statusHint": {
     "message": "Click \"Auto-Scroll & Collect\" to capture all your bookmarks locally."
@@ -58,6 +58,9 @@
   },
   "x_statusDone": {
     "message": "Done! Collected up to $1 bookmarks ($2 saved locally)."
+  },
+  "x_statusNoneFound": {
+    "message": "No bookmark cards detected on this view. Make sure Saved/Bookmarks is open and visible, then try again."
   },
   "x_statusFinished": {
     "message": "Finished! $1 bookmarks collected & saved locally."
@@ -135,10 +138,10 @@
     "message": "☕ 100% free, open & private — built by an indie maker (SaudaLabs)"
   },
   "x_kofiText": {
-    "message": "Saved you time, or want a feature / custom tweak? Say hi or support development on Ko-fi."
+    "message": "Saved you time, or want a new feature, tweak, or new app? Say hi or support development on Ko-fi."
   },
   "x_kofiSupport": {
-    "message": "☕ Support or Request on Ko-fi ↗"
+    "message": "☕ Support or request a new feature, tweak, or new app ↗"
   },
   "x_kofiDismiss": {
     "message": "Dismiss support card"
