@@ -12,16 +12,17 @@ Search, filter, sort, and export your X (Twitter) bookmarks & saved posts to **C
 ## Features
 
 - **Modern X support**: works seamlessly on both `x.com/i/history` (*Saved Items / Likes*) and classic `x.com/i/bookmarks`.
-- **Resilient Auto-Scroll & Collect**: collapses into a slim floating progress bar while X loads your saved timeline natively — immune to private GraphQL changes. Stop anytime without losing progress.
+- **Resilient Auto-Scroll & Collect**: collapses into a slim floating progress bar with adaptive **Normal / Fast / Turbo** scroll speeds while X loads your saved timeline natively — immune to private GraphQL changes. Stop anytime without losing progress.
 - **Instant local cache**: already-collected bookmarks load immediately on revisit, even for quick offline searching.
 - **Search, Filter & Sort**:
   - Instant search across post text, author name, `@handle`, hashtags, and expanded links.
   - Filter by **Photos**, **Videos**, **Links**, or **Text-only**.
   - Sort by **Saved Order**, **Newest**, **Oldest**, **Most Likes**, **Most Reposts**, or **Most Views**.
-- **3 Export Formats** (with live hover explanations):
-  - **CSV (`.csv`)** — ready for Excel and Google Sheets.
-  - **JSON (`.json`)** — full structured backup.
-  - **Markdown (`.md`)** — Obsidian & Notion ready with headings, stats, and clickable links.
+- **4 Export Options** (with live hover explanations):
+  - **CSV (`.csv`)** — ready for Excel and Google Sheets (including image URLs).
+  - **JSON (`.json`)** — full structured backup with `images` array.
+  - **Markdown (`.md`)** — Obsidian & Notion ready with headings, embedded images, stats, and clickable links.
+  - **Images (`.zip`)** — fetches high-res post images locally in your browser and bundles them into a `.zip` archive (with a toggle to include/exclude image URLs in text exports).
 
 ## Privacy & Security
 

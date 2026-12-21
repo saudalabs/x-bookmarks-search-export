@@ -18,7 +18,7 @@
     "message": "Clique neste ícone da barra ou no botão **Exportar itens salvos** no X"
   },
   "x_popupItem3": {
-    "message": "Exporte para CSV, JSON ou Markdown, 100% offline"
+    "message": "Exporte para CSV, JSON, Markdown ou Imagens (.zip), 100% offline"
   },
   "x_popupOpen": {
     "message": "Abrir Itens salvos / Histórico do X ↗"
@@ -81,19 +81,19 @@
     "message": "Planilha (.csv) — $1 $2"
   },
   "x_helpCsvBody": {
-    "message": "Abre direto no Excel ou no Google Planilhas. Inclui $1 $2 encontrados, com as colunas: ordem, data, autor, @usuário, tipo de mídia, curtidas, reposts, respostas, visualizações, texto completo, links expandidos e URL direta do post."
+    "message": "Abre direto no Excel ou no Google Planilhas. Inclui $1 $2 encontrados, com as colunas: ordem, data, autor, @usuário, tipo de mídia, curtidas, reposts, respostas, visualizações, texto completo, links expandidos, URLs das imagens e URL direta do post."
   },
   "x_helpJsonTitle": {
     "message": "JSON estruturado (.json) — $1 $2"
   },
   "x_helpJsonBody": {
-    "message": "Ideal para backups completos, scripts ou importação em outras ferramentas. Salva todos os campos (autor, data, métricas, texto completo, miniaturas, links e URL direta) de $1 $2 encontrados."
+    "message": "Ideal para backups completos, scripts ou importação em outras ferramentas. Salva todos os campos (autor, data, métricas, texto completo, miniaturas, imagens, links e URL direta) de $1 $2 encontrados."
   },
   "x_helpMdTitle": {
     "message": "Markdown (.md) — $1 $2"
   },
   "x_helpMdBody": {
-    "message": "Pronto para Obsidian ou Notion. Formata cada um dos $1 $2 encontrados com título do autor, data, texto completo do post, estatísticas de engajamento e links clicáveis."
+    "message": "Pronto para Obsidian ou Notion. Formata cada um dos $1 $2 encontrados com título do autor, data, texto completo do post, imagens incorporadas, estatísticas de engajamento e links clicáveis."
   },
   "x_helpTargetLatest": {
     "message": "os $1 itens salvos mais recentes"
@@ -277,5 +277,53 @@
   },
   "x_openFirst": {
     "message": "Abra x.com/i/bookmarks (ou x.com/i/history) pelo botão abaixo e depois clique em Exportar ou neste ícone da barra."
+  },
+  "x_speedTitle": {
+    "message": "Velocidade da rolagem automática: Rápido detecta o carregamento adaptativamente; Turbo reduz ao mínimo as pausas."
+  },
+  "x_speedNormal": {
+    "message": "Velocidade: Normal"
+  },
+  "x_speedFast": {
+    "message": "Velocidade: Rápido"
+  },
+  "x_speedTurbo": {
+    "message": "Velocidade: Turbo"
+  },
+  "x_includeImages": {
+    "message": "Incluir imagens"
+  },
+  "x_includeImagesTitle": {
+    "message": "Incluir URLs e embeds de imagens nas exportações CSV, JSON e Markdown"
+  },
+  "x_imagesZip": {
+    "message": "Imagens (.zip)"
+  },
+  "x_imageOne": {
+    "message": "imagem"
+  },
+  "x_imageMany": {
+    "message": "imagens"
+  },
+  "x_helpImagesTitle": {
+    "message": "Baixar pacote de imagens (.zip) — $1 $2"
+  },
+  "x_helpImagesBody": {
+    "message": "Baixa $1 $2 únicas de $3 $4 encontrados direto no navegador e empacota tudo em um .zip local (sem servidores externos)."
+  },
+  "x_imagesDownloading": {
+    "message": "ZIP $1/$2…"
+  },
+  "x_imagesDone": {
+    "message": "$1 imagens baixadas em .zip!"
+  },
+  "x_imagesDonePartial": {
+    "message": "$1 de $2 imagens baixadas ($3 falharam — veja failed-images.txt no ZIP)."
+  },
+  "x_imagesNone": {
+    "message": "Nenhuma imagem encontrada nos itens salvos filtrados."
+  },
+  "x_imagesCancelled": {
+    "message": "Download de imagens cancelado ($1 de $2 baixadas)."
   }
 }

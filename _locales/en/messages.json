@@ -18,7 +18,7 @@
     "message": "Click this toolbar icon or the **Export Bookmarks** button on X"
   },
   "x_popupItem3": {
-    "message": "Export to CSV, JSON, or Markdown 100% offline"
+    "message": "Export to CSV, JSON, Markdown, or Images (.zip) 100% offline"
   },
   "x_popupOpen": {
     "message": "Open X Bookmarks / History ↗"
@@ -81,19 +81,19 @@
     "message": "Spreadsheet (.csv) — $1 $2"
   },
   "x_helpCsvBody": {
-    "message": "Opens directly in Excel or Google Sheets. Includes $1 matching $2 with columns: Order, Date, Author, @Handle, Media Type, Likes, Reposts, Replies, Views, Full Text, Expanded Links, and Direct Post URL."
+    "message": "Opens directly in Excel or Google Sheets. Includes $1 matching $2 with columns: Order, Date, Author, @Handle, Media Type, Likes, Reposts, Replies, Views, Text, Expanded Links, Image URLs, and Direct Post URL."
   },
   "x_helpJsonTitle": {
     "message": "Structured JSON (.json) — $1 $2"
   },
   "x_helpJsonBody": {
-    "message": "Best for full backups, scripts, or importing into other tools. Saves every field (author, date, metrics, full text, thumbnails, links, and direct URL) for $1 matching $2."
+    "message": "Best for full backups, scripts, or importing into other tools. Saves every field (author, date, metrics, full text, thumbnails, images, links, and direct URL) for $1 matching $2."
   },
   "x_helpMdTitle": {
     "message": "Markdown (.md) — $1 $2"
   },
   "x_helpMdBody": {
-    "message": "Ready for Obsidian or Notion. Formats each of the $1 matching $2 with author heading, date, full post text, engagement stats, and clickable links."
+    "message": "Ready for Obsidian or Notion. Formats each of the $1 matching $2 with author heading, date, full post text, embedded images, engagement stats, and clickable links."
   },
   "x_helpTargetLatest": {
     "message": "the latest $1 bookmarks"
@@ -277,5 +277,53 @@
   },
   "x_openFirst": {
     "message": "Open x.com/i/bookmarks (or x.com/i/history) using the button below, then click Export or this toolbar icon."
+  },
+  "x_speedTitle": {
+    "message": "Auto-scroll speed: Fast uses adaptive render detection; Turbo minimizes waits."
+  },
+  "x_speedNormal": {
+    "message": "Speed: Normal"
+  },
+  "x_speedFast": {
+    "message": "Speed: Fast"
+  },
+  "x_speedTurbo": {
+    "message": "Speed: Turbo"
+  },
+  "x_includeImages": {
+    "message": "Include images"
+  },
+  "x_includeImagesTitle": {
+    "message": "Include image URLs / Markdown image embeds in CSV, JSON, and Markdown exports"
+  },
+  "x_imagesZip": {
+    "message": "Images (.zip)"
+  },
+  "x_imageOne": {
+    "message": "image"
+  },
+  "x_imageMany": {
+    "message": "images"
+  },
+  "x_helpImagesTitle": {
+    "message": "Download Images Bundle (.zip) — $1 $2"
+  },
+  "x_helpImagesBody": {
+    "message": "Fetches $1 unique $2 from $3 matching $4 directly in your browser and packs them into one local .zip file (no external servers)."
+  },
+  "x_imagesDownloading": {
+    "message": "ZIP $1/$2…"
+  },
+  "x_imagesDone": {
+    "message": "Downloaded $1 images in .zip!"
+  },
+  "x_imagesDonePartial": {
+    "message": "Downloaded $1 of $2 images ($3 failed — see failed-images.txt inside ZIP)."
+  },
+  "x_imagesNone": {
+    "message": "No images found in the current filtered bookmarks."
+  },
+  "x_imagesCancelled": {
+    "message": "Image download cancelled ($1 of $2 fetched)."
   }
 }

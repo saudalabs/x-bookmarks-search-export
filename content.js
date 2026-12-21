@@ -15,6 +15,15 @@
     btnHidden: 'x_bm_btn_hidden',
     kofiDismissed: 'x_bm_kofi_dismissed',
     cache: 'x_bm_local_cache_v1',
+    scrollSpeed: 'x_bm_scroll_speed',
+    includeImages: 'x_bm_include_images',
+  };
+
+  // Adaptive auto-scroll speed presets (ms). Fast is default: ~4-5x quicker than fixed 1300ms sleeps.
+  const SCROLL_SPEEDS = {
+    normal: { minWait: 420, maxWait: 1600, settleWait: 160, stepFactor: 0.85, initWait: 500 },
+    fast: { minWait: 150, maxWait: 1200, settleWait: 70, stepFactor: 0.90, initWait: 250 },
+    turbo: { minWait: 70, maxWait: 950, settleWait: 35, stepFactor: 0.92, initWait: 150 },
   };
 
   // Poor man's pause button for the scroll loop.
@@ -107,11 +116,18 @@
       if (!raw) return [];
       const parsed = JSON.parse(raw);
       if (!Array.isArray(parsed)) return [];
-      return parsed.map((b, idx) => ({
-        ...b,
-        order: typeof b.order === 'number' ? b.order : idx,
-        searchText: normalizeSearch(`${b.text || ''} ${b.authorName || ''} ${b.handle || ''} ${(b.links || []).join(' ')}`),
-      }));
+      return parsed.map((b, idx) => {
+        const images = Array.isArray(b.images)
+          ? b.images
+          : (b.thumb && b.mediaType === 'Photo' ? [b.thumb] : []);
+        return {
+          ...b,
+          ts: b.ts || snowflakeToTimestamp(b.id),
+          images,
+          order: typeof b.order === 'number' ? b.order : idx,
+          searchText: normalizeSearch(`${b.text || ''} ${b.authorName || ''} ${b.handle || ''} ${(b.links || []).join(' ')}`),
+        };
+      });
     } catch (_) {
       return [];
     }
@@ -213,6 +229,148 @@
     return d.toISOString().slice(0, 10);
   }
 
+  // Fallback creation timestamp decoded directly from X's 64-bit Snowflake post ID.
+  // Used only when <time datetime> is absent or stripped from the DOM.
+  function snowflakeToTimestamp(id) {
+    try {
+      const n = BigInt(String(id || '').trim());
+      if (n > 4194304n) {
+        const ts = Number((n >> 22n) + 1288834974657n);
+        if (ts > 1288834974657 && ts < Date.now() + 86400000 * 365) return ts;
+      }
+    } catch (_) {}
+    return 0;
+  }
+
+  // Ignores avatars, banners, emoji sprites, hashflags, and inline SVG/data URIs.
+  function isIgnorableImageUrl(rawUrl) {
+    if (!rawUrl || /^(?:data|blob):/i.test(rawUrl)) return true;
+    return /\/(?:profile_images|profile_banners|emoji|hashflags)\b/i.test(rawUrl)
+      || /abs(?:-0)?\.twimg\.com\/(?:emoji|responsive-web|images)/i.test(rawUrl);
+  }
+
+  // Normalizes pbs.twimg.com/media/... URLs to high quality (name=large) without breaking other hosts.
+  function normalizeTwitterImageUrl(rawUrl, quality = 'large') {
+    if (!rawUrl || isIgnorableImageUrl(rawUrl)) return '';
+    try {
+      const u = new URL(rawUrl, location.origin);
+      if (!/^https?:$/i.test(u.protocol)) return '';
+      if (u.hostname === 'pbs.twimg.com' && u.pathname.startsWith('/media/')) {
+        u.pathname = u.pathname.replace(/:(thumb|small|medium|large|orig|\d+x\d+)$/i, '');
+        if (!u.searchParams.has('format') && !/\.(?:jpe?g|png|webp|gif)$/i.test(u.pathname)) {
+          u.searchParams.set('format', 'jpg');
+        }
+        u.searchParams.set('name', quality);
+      }
+      return u.toString();
+    } catch (_) {
+      return '';
+    }
+  }
+
+  // Canonical key so the same image at different ?name= sizes is never listed twice.
+  function imageDedupKey(url) {
+    try {
+      const u = new URL(url);
+      u.searchParams.delete('name');
+      return u.toString();
+    } catch (_) {
+      return url;
+    }
+  }
+
+  // Pure-JS Store (no-compression) ZIP builder with CRC-32 so exported images pack 100% locally.
+  const CRC32_TABLE = (() => {
+    const table = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+      let c = i;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+      table[i] = c >>> 0;
+    }
+    return table;
+  })();
+
+  function crc32(bytes) {
+    let crc = 0xffffffff;
+    for (let i = 0; i < bytes.length; i++) {
+      crc = CRC32_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+  }
+
+  function buildZipBlob(entries) {
+    const enc = new TextEncoder();
+    const now = new Date();
+    const dosTime = ((now.getHours() & 0x1f) << 11) | ((now.getMinutes() & 0x3f) << 5) | ((now.getSeconds() >> 1) & 0x1f);
+    const dosDate = (((Math.max(1980, now.getFullYear()) - 1980) & 0x7f) << 9) | (((now.getMonth() + 1) & 0x0f) << 5) | (now.getDate() & 0x1f);
+
+    const localParts = [];
+    const centralParts = [];
+    let offset = 0;
+    let centralSize = 0;
+
+    for (const entry of entries) {
+      const nameBytes = enc.encode(entry.name);
+      const data = entry.bytes instanceof Uint8Array ? entry.bytes : new Uint8Array(entry.bytes);
+      const crc = crc32(data);
+
+      const local = new Uint8Array(30 + nameBytes.length);
+      const lv = new DataView(local.buffer);
+      lv.setUint32(0, 0x04034b50, true);
+      lv.setUint16(4, 20, true);
+      lv.setUint16(6, 0x0800, true); // UTF-8 filename flag
+      lv.setUint16(8, 0, true);      // Store (no compression)
+      lv.setUint16(10, dosTime, true);
+      lv.setUint16(12, dosDate, true);
+      lv.setUint32(14, crc, true);
+      lv.setUint32(18, data.length, true);
+      lv.setUint32(22, data.length, true);
+      lv.setUint16(26, nameBytes.length, true);
+      lv.setUint16(28, 0, true);
+      local.set(nameBytes, 30);
+
+      localParts.push(local, data);
+
+      const central = new Uint8Array(46 + nameBytes.length);
+      const cv = new DataView(central.buffer);
+      cv.setUint32(0, 0x02014b50, true);
+      cv.setUint16(4, 20, true);
+      cv.setUint16(6, 20, true);
+      cv.setUint16(8, 0x0800, true);
+      cv.setUint16(10, 0, true);
+      cv.setUint16(12, dosTime, true);
+      cv.setUint16(14, dosDate, true);
+      cv.setUint32(16, crc, true);
+      cv.setUint32(20, data.length, true);
+      cv.setUint32(24, data.length, true);
+      cv.setUint16(28, nameBytes.length, true);
+      cv.setUint16(30, 0, true);
+      cv.setUint16(32, 0, true);
+      cv.setUint16(34, 0, true);
+      cv.setUint16(36, 0, true);
+      cv.setUint32(38, 0, true);
+      cv.setUint32(42, offset, true);
+      central.set(nameBytes, 46);
+
+      centralParts.push(central);
+      offset += local.length + data.length;
+      centralSize += central.length;
+    }
+
+    const eocd = new Uint8Array(22);
+    const ev = new DataView(eocd.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(4, 0, true);
+    ev.setUint16(6, 0, true);
+    ev.setUint16(8, entries.length, true);
+    ev.setUint16(10, entries.length, true);
+    ev.setUint32(12, centralSize, true);
+    ev.setUint32(16, offset, true);
+    ev.setUint16(20, 0, true);
+
+    return new Blob([...localParts, ...centralParts, eocd], { type: 'application/zip' });
+  }
+
   // Stops spreadsheets from running post text or names that start with = + - @ as formulas
   function csvText(value) {
     const str = String(value ?? '');
@@ -253,9 +411,11 @@
     }
   }
 
-  // Saves text as a file without a server: a temporary link, one click, then clean up.
-  function downloadBlob(filename, contentStr, mimeType) {
-    const blob = new Blob([contentStr], { type: mimeType });
+  // Saves text or binary Blob as a file without a server: a temporary link, one click, then clean up.
+  function downloadBlob(filename, contentOrBlob, mimeType) {
+    const blob = contentOrBlob instanceof Blob
+      ? contentOrBlob
+      : new Blob([contentOrBlob], { type: mimeType });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -263,7 +423,7 @@
     document.body.appendChild(a);
     a.click();
     a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
   }
 
   // Shorthand for making an element. textContent only, never innerHTML, so tweet text cannot sneak in markup.
@@ -286,133 +446,407 @@
 
   // ---------- Resilient Live DOM Tweet Collector ----------
   // Reads the posts currently on screen. X recycles its list while you scroll, so this runs often
-  // and skips ids it already knows. Selectors lean on data-testid, which changes less than class names
-  // (less, not never: if X redesigns, this is the first place to look).
-  function parseVisibleTweetsFromDom(existingMap, nextOrderRef, maxCount = Infinity) {
-    const candidates = document.querySelectorAll(
-      'article[data-testid="tweet"], article[role="article"], [data-testid="tweet"], div[role="article"]'
+  // and enriches any previously incomplete entries while preserving saved order.
+  function parseStatusLinkEl(a) {
+    if (!a) return null;
+    const rawHref = a.getAttribute('href') || a.href || '';
+    if (!rawHref.includes('/status/')) return null;
+    let path = rawHref;
+    try { path = new URL(rawHref, location.origin).pathname; } catch (_) {}
+    const std = path.match(/^\/([^/]+)\/status\/(\d+)(?:\/|$)/);
+    if (std && std[1] !== 'i') return { a, handle: std[1], id: std[2] };
+    const web = path.match(/^\/i\/(?:web\/)?status\/(\d+)(?:\/|$)/);
+    if (web) return { a, handle: 'i', id: web[1] };
+    return null;
+  }
+
+  function isInsideNestedQuote(node, root) {
+    let cur = node && node.parentElement;
+    while (cur && cur !== root) {
+      if (
+        cur.matches('[data-testid="quoteTweet"], article, [role="article"]')
+        || (cur.matches('div[role="link"][tabindex="0"]') && cur.querySelector('[data-testid="User-Name"], time, a[href*="/status/"]'))
+      ) {
+        return true;
+      }
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+
+  function parseAriaMetric(label) {
+    if (!label) return 0;
+    const m = String(label).match(/(\d[\d.,]*\s*(?:milh(?:ão|ões)|bilh(?:ão|ões)|mil|mio|mi|bi|[kmb])?)/i);
+    return m ? parseCompactCount(m[1]) : parseCompactCount(label);
+  }
+
+  function extractTweetFromScope(scope, art) {
+    const timeEl = Array.from(scope.querySelectorAll('time')).find((n) => !isInsideNestedQuote(n, scope)) || scope.querySelector('time');
+
+    // Prefer the link wrapping <time>, then any non-card, non-quote status link.
+    let parsedLink = timeEl ? parseStatusLinkEl(timeEl.closest('a')) : null;
+    if (!parsedLink) {
+      const links = Array.from(scope.querySelectorAll('a[href*="/status/"]'));
+      for (const a of links) {
+        if (a.closest('[data-testid="card.wrapper"]')) continue;
+        if (isInsideNestedQuote(a, scope)) continue;
+        const hit = parseStatusLinkEl(a);
+        if (hit) { parsedLink = hit; break; }
+      }
+      if (!parsedLink) {
+        for (const a of links) {
+          if (a.closest('[data-testid="card.wrapper"]')) continue;
+          const hit = parseStatusLinkEl(a);
+          if (hit) { parsedLink = hit; break; }
+        }
+      }
+    }
+    if (!parsedLink) return null;
+
+    let handleRaw = parsedLink.handle;
+    const id = parsedLink.id;
+
+    // Author & handle (primary User-Name testid, then profile link fallback)
+    const userNameBlock = Array.from(scope.querySelectorAll('[data-testid="User-Name"], [data-testid="UserName"]'))
+      .find((n) => !isInsideNestedQuote(n, scope)) || null;
+    let authorName = '';
+    if (userNameBlock) {
+      const spans = Array.from(userNameBlock.querySelectorAll('span'))
+        .map((s) => nodeText(s).trim())
+        .filter((s) => s && s !== '·');
+      const handleSpan = spans.find((s) => /^@[A-Za-z0-9_]+$/.test(s));
+      if (handleRaw === 'i' && handleSpan) handleRaw = handleSpan.slice(1);
+      const display = spans.find((s) => !s.startsWith('@'));
+      if (display) authorName = display;
+    }
+    if (!authorName) {
+      const profileLinks = Array.from(scope.querySelectorAll('a[href^="/"]')).filter((a) => {
+        if (isInsideNestedQuote(a, scope)) return false;
+        const href = (a.getAttribute('href') || '').split('?')[0];
+        if (!/^\/[A-Za-z0-9_]{1,30}\/?$/.test(href)) return false;
+        const slug = href.replace(/\//g, '').toLowerCase();
+        if (['home', 'explore', 'notifications', 'messages', 'i', 'search', 'settings', 'compose'].includes(slug)) return false;
+        return handleRaw === 'i' || slug === handleRaw.toLowerCase();
+      });
+      for (const pl of profileLinks) {
+        if (handleRaw === 'i') {
+          const slug = (pl.getAttribute('href') || '').replace(/\//g, '');
+          if (slug) handleRaw = slug;
+        }
+        const txt = nodeText(pl).trim();
+        if (txt && !txt.startsWith('@')) {
+          authorName = txt;
+          break;
+        }
+      }
+    }
+    if (!authorName) authorName = handleRaw;
+
+    // Text extraction: tweetText -> noteTweet / X Article -> [dir="auto"][lang] -> filtered [dir="auto"]
+    const isIgnoredTextNode = (node) => Boolean(
+      node.closest('[data-testid="User-Name"], [data-testid="UserName"], [data-testid="card.wrapper"], [data-testid="socialContext"], [role="group"], button, time')
     );
+
+    const primaryTextNodes = Array.from(scope.querySelectorAll('[data-testid="tweetText"], [data-testid="noteTweetText"]'))
+      .filter((n) => !isInsideNestedQuote(n, scope));
+    let textParts = primaryTextNodes.map((n) => nodeText(n).trim()).filter(Boolean);
+
+    if (!textParts.length) {
+      const articleNodes = Array.from(scope.querySelectorAll('[data-testid="article-title"], [data-testid="twitterArticleReadView"]'))
+        .filter((n) => !isInsideNestedQuote(n, scope));
+      textParts = articleNodes.map((n) => nodeText(n).trim()).filter(Boolean);
+    }
+
+    if (!textParts.length) {
+      const langNodes = Array.from(scope.querySelectorAll('[dir="auto"][lang], div[lang], span[lang]'))
+        .filter((n) => !isInsideNestedQuote(n, scope) && !isIgnoredTextNode(n))
+        .filter((n) => !n.parentElement || !n.parentElement.closest('[dir="auto"][lang], div[lang], span[lang]'));
+      textParts = langNodes.map((n) => nodeText(n).trim()).filter(Boolean);
+    }
+
+    if (!textParts.length) {
+      const uiNoise = /^(?:show more|mostrar mais|translate post|traduzir post|ad|promoted|patrocinado|reposted|republicou|bookmark|salvo)$/i;
+      const autoNodes = Array.from(scope.querySelectorAll('[dir="auto"]'))
+        .filter((n) => !isInsideNestedQuote(n, scope) && !isIgnoredTextNode(n))
+        .filter((n) => !n.closest('a[href*="/status/"]'))
+        .filter((n) => !n.parentElement || !n.parentElement.closest('[dir="auto"]'));
+      const seenTxt = new Set();
+      for (const n of autoNodes) {
+        const s = nodeText(n).trim();
+        if (!s || s === authorName || s === `@${handleRaw}` || /^@[A-Za-z0-9_]+$/.test(s)) continue;
+        if (uiNoise.test(s) || /^[\d.,]+\s*(?:[kmb]|mil|mi|bi)?$/i.test(s)) continue;
+        if (!seenTxt.has(s)) {
+          seenTxt.add(s);
+          textParts.push(s);
+        }
+      }
+    }
+
+    // Quoted tweet snippet (if present)
+    const quoteTextNode = Array.from(scope.querySelectorAll('[data-testid="tweetText"]'))
+      .find((n) => isInsideNestedQuote(n, scope));
+    let text = textParts.join('\n').trim();
+    if (quoteTextNode) {
+      const qTxt = nodeText(quoteTextNode).trim();
+      if (qTxt && !text.includes(qTxt)) {
+        const qContainer = quoteTextNode.closest('[data-testid="quoteTweet"], div[role="link"][tabindex="0"], article') || quoteTextNode.parentElement;
+        const qAuthor = qContainer && qContainer.querySelector('[data-testid="User-Name"] span');
+        const qWho = qAuthor ? nodeText(qAuthor).trim() : '';
+        const quoteLine = `> ${qWho ? qWho + ': ' : ''}${qTxt}`;
+        text = text ? `${text}\n\n${quoteLine}` : quoteLine;
+      }
+    }
+
+    // Timestamp: <time datetime> -> <time> text -> status link aria/text -> Snowflake ID fallback
+    let ts = 0;
+    if (timeEl) {
+      const iso = timeEl.getAttribute('datetime') || '';
+      ts = (iso && Date.parse(iso)) || Date.parse(nodeText(timeEl).trim()) || 0;
+    }
+    if (!ts && parsedLink.a) {
+      const linkAria = parsedLink.a.getAttribute('aria-label') || '';
+      const parsedAria = Date.parse(linkAria);
+      if (parsedAria && !Number.isNaN(parsedAria)) ts = parsedAria;
+    }
+    if (!ts) ts = snowflakeToTimestamp(id);
+
+    // Media & Images (multi-image support, normalized to name=large, excluding avatars & emojis)
+    const hasVideo = Boolean(scope.querySelector('[data-testid="videoPlayer"], [data-testid="videoComponent"], video'));
+    const images = [];
+    const seenImgKeys = new Set();
+    const addImage = (rawSrc) => {
+      const norm = normalizeTwitterImageUrl(rawSrc, 'large');
+      if (!norm) return;
+      const key = imageDedupKey(norm);
+      if (seenImgKeys.has(key)) return;
+      seenImgKeys.add(key);
+      images.push(norm);
+    };
+
+    const allImgs = Array.from(scope.querySelectorAll('img')).filter((img) => {
+      if (img.closest('[data-testid="Tweet-User-Avatar"], [data-testid^="UserAvatar"]')) return false;
+      return true;
+    });
+
+    // Pass 1: explicit tweet photos (main post first)
+    for (const img of allImgs) {
+      if (isInsideNestedQuote(img, scope)) continue;
+      const src = img.currentSrc || img.getAttribute('src') || '';
+      const inPhotoBox = Boolean(img.closest('[data-testid="tweetPhoto"], [data-testid="swipe-to-dismiss"], a[href*="/photo/"]'));
+      const isTweetMedia = /pbs\.twimg\.com\/media\//i.test(src);
+      if (inPhotoBox || isTweetMedia) addImage(src);
+    }
+
+    // Pass 2: fallback to quoted media or card thumbnail only for preview thumb
+    let cardThumb = '';
+    for (const img of allImgs) {
+      const src = img.currentSrc || img.getAttribute('src') || '';
+      const norm = normalizeTwitterImageUrl(src, 'large');
+      if (!norm) continue;
+      if (/pbs\.twimg\.com\/media\//i.test(norm) && !images.length) {
+        addImage(norm);
+      } else if (!cardThumb && /pbs\.twimg\.com\/(?:tweet_video_thumb|ext_tw_video_thumb|amplify_video_thumb|card_img)\//i.test(norm)) {
+        cardThumb = norm;
+      }
+    }
+
+    // Links (expanded from text + cards + external links in scope)
+    const links = [];
+    const addLink = (raw) => {
+      if (!raw || !/^https?:\/\//i.test(raw)) return;
+      if (!links.includes(raw)) links.push(raw);
+    };
+    for (const txtNode of primaryTextNodes) {
+      txtNode.querySelectorAll('a[href^="http"]').forEach((a) => {
+        const shown = (a.textContent || '').trim();
+        addLink((/^https?:\/\//i.test(shown) && !shown.includes('…')) ? shown : a.href);
+      });
+    }
+    const cardLink = scope.querySelector('[data-testid="card.wrapper"] a[href^="http"]');
+    if (cardLink && cardLink.href) addLink(cardLink.href);
+    if (!links.length) {
+      scope.querySelectorAll('a[href^="http"]').forEach((a) => {
+        if (isInsideNestedQuote(a, scope)) return;
+        const href = a.href || '';
+        if (/^https?:\/\/(?:www\.)?(?:x\.com|twitter\.com)\//i.test(href)) return;
+        const shown = (a.textContent || '').trim();
+        addLink((/^https?:\/\//i.test(shown) && !shown.includes('…')) ? shown : href);
+      });
+    }
+
+    let mediaType = 'Text';
+    let thumb = '';
+    if (hasVideo) {
+      mediaType = 'Video';
+      const poster = scope.querySelector('video');
+      thumb = (poster && poster.getAttribute('poster')) || cardThumb || images[0] || '';
+    } else if (images.length > 0) {
+      mediaType = 'Photo';
+      thumb = images[0];
+    } else if (links.length > 0) {
+      mediaType = 'Link';
+      thumb = cardThumb;
+    }
+
+    // Metrics: primary testids, then localized aria-label fallback on action group
+    const statText = (testid) => {
+      const node = Array.from(scope.querySelectorAll(`[data-testid="${testid}"]`)).find((n) => !isInsideNestedQuote(n, scope));
+      if (!node) return 0;
+      const aria = node.getAttribute('aria-label') || '';
+      return parseCompactCount(node.textContent) || parseAriaMetric(aria);
+    };
+    let likes = statText('like') || statText('unlike');
+    let reposts = statText('retweet') || statText('unretweet');
+    let replies = statText('reply');
+    const viewsLink = Array.from(scope.querySelectorAll('a[href*="/analytics"]')).find((n) => !isInsideNestedQuote(n, scope));
+    let views = viewsLink
+      ? (parseCompactCount(viewsLink.textContent) || parseAriaMetric(viewsLink.getAttribute('aria-label')))
+      : 0;
+
+    if (!likes || !reposts || !replies || !views) {
+      scope.querySelectorAll('[role="group"] button[aria-label], [role="group"] a[aria-label]').forEach((node) => {
+        if (isInsideNestedQuote(node, scope)) return;
+        const aria = node.getAttribute('aria-label') || '';
+        if (!aria) return;
+        if (!likes && /\b(like|likes|curtida|curtidas|gostei|me gusta|j'aime)\b/i.test(aria)) {
+          likes = parseCompactCount(node.textContent) || parseAriaMetric(aria);
+        } else if (!reposts && /\b(repost|reposts|retweet|retweets|republica(?:ção|ções|do|dos)|repostar)\b/i.test(aria)) {
+          reposts = parseCompactCount(node.textContent) || parseAriaMetric(aria);
+        } else if (!replies && /\b(repl(?:y|ies)|resposta|respostas|responder)\b/i.test(aria)) {
+          replies = parseCompactCount(node.textContent) || parseAriaMetric(aria);
+        } else if (!views && /\b(view|views|visualiza(?:ção|ções)|exibi(?:ção|ções))\b/i.test(aria)) {
+          views = parseCompactCount(node.textContent) || parseAriaMetric(aria);
+        }
+      });
+    }
+
+    return {
+      id,
+      handleRaw,
+      url: handleRaw === 'i'
+        ? `https://x.com/i/web/status/${encodeURIComponent(id)}`
+        : `https://x.com/${encodeURIComponent(handleRaw)}/status/${encodeURIComponent(id)}`,
+      authorName,
+      handle: handleRaw === 'i' ? '' : `@${handleRaw}`,
+      text,
+      ts,
+      likes,
+      reposts,
+      replies,
+      views,
+      mediaType,
+      thumb,
+      images,
+      links,
+      hasCoreMeta: Boolean(userNameBlock || textParts.length || timeEl),
+    };
+  }
+
+  function mergeExtractedIntoItem(oldItem, fresh) {
+    const cleanHandle = (fresh.handle || oldItem.handle || '').replace(/^@/, '');
+    const betterAuthor = (fresh.authorName && fresh.authorName !== cleanHandle)
+      ? fresh.authorName
+      : (oldItem.authorName || fresh.authorName);
+    const betterText = fresh.text && (!oldItem.text || fresh.text.length > oldItem.text.length)
+      ? fresh.text
+      : (oldItem.text || '');
+    const betterImages = (fresh.images && fresh.images.length >= (oldItem.images ? oldItem.images.length : 0))
+      ? fresh.images
+      : (oldItem.images || []);
+    const betterLinks = (fresh.links && fresh.links.length >= (oldItem.links ? oldItem.links.length : 0))
+      ? fresh.links
+      : (oldItem.links || []);
+    const betterThumb = fresh.thumb || oldItem.thumb || betterImages[0] || '';
+    const betterTs = fresh.ts || oldItem.ts || snowflakeToTimestamp(oldItem.id);
+    const betterMedia = fresh.mediaType !== 'Text' ? fresh.mediaType : (betterImages.length ? 'Photo' : oldItem.mediaType);
+    const betterHandle = oldItem.handle || fresh.handle;
+    const betterUrl = (oldItem.url && !oldItem.url.includes('/i/web/status/')) ? oldItem.url : fresh.url;
+
+    const changed = (
+      betterAuthor !== oldItem.authorName
+      || betterText !== oldItem.text
+      || betterTs !== oldItem.ts
+      || betterThumb !== oldItem.thumb
+      || betterMedia !== oldItem.mediaType
+      || betterImages.length !== (oldItem.images ? oldItem.images.length : 0)
+      || betterLinks.length !== (oldItem.links ? oldItem.links.length : 0)
+      || Math.max(oldItem.likes || 0, fresh.likes || 0) !== (oldItem.likes || 0)
+    );
+    if (!changed) return null;
+
+    return {
+      ...oldItem,
+      url: betterUrl,
+      handle: betterHandle,
+      authorName: betterAuthor,
+      text: betterText,
+      ts: betterTs,
+      likes: Math.max(oldItem.likes || 0, fresh.likes || 0),
+      reposts: Math.max(oldItem.reposts || 0, fresh.reposts || 0),
+      replies: Math.max(oldItem.replies || 0, fresh.replies || 0),
+      views: Math.max(oldItem.views || 0, fresh.views || 0),
+      mediaType: betterMedia,
+      thumb: betterThumb,
+      images: betterImages,
+      links: betterLinks,
+      searchText: normalizeSearch(`${betterText} ${betterAuthor} ${betterHandle} ${betterLinks.join(' ')}`),
+    };
+  }
+
+  function parseVisibleTweetsFromDom(existingMap, nextOrderRef, maxCount = Infinity) {
+    const candidates = Array.from(document.querySelectorAll(
+      'article[data-testid="tweet"], [data-testid="tweet"], article[role="article"], div[role="article"]'
+    ));
+    // Fallback: if X renders timeline cells without <article> / [role="article"], include cells with status links.
+    const candidateCells = Array.from(document.querySelectorAll('[data-testid="cellInnerDiv"]'));
+    for (const cell of candidateCells) {
+      if (!cell.querySelector('article, [role="article"], [data-testid="tweet"]') && cell.querySelector('a[href*="/status/"]')) {
+        candidates.push(cell);
+      }
+    }
+
     const seenEls = new Set();
     let added = 0;
 
     for (const art of candidates) {
-      if (existingMap.size >= maxCount) break;
       if (seenEls.has(art)) continue;
       seenEls.add(art);
       // Skip nested quoted tweets so we only count each top-level bookmark card once.
-      if (art.parentElement && art.parentElement.closest('article[data-testid="tweet"], [data-testid="tweet"]')) {
+      if (art.parentElement && art.parentElement.closest('article[data-testid="tweet"], [data-testid="tweet"], article[role="article"], div[role="article"]')) {
         continue;
       }
 
-      // Extract pathname safely from relative or absolute status URLs.
-      const parseStatusLink = (a) => {
-        if (!a) return null;
-        const rawHref = a.getAttribute('href') || a.href || '';
-        if (!rawHref.includes('/status/')) return null;
-        let path = rawHref;
-        try { path = new URL(rawHref, location.origin).pathname; } catch (_) {}
-        const std = path.match(/^\/([^/]+)\/status\/(\d+)(?:\/|$)/);
-        if (std && std[1] !== 'i') return { a, handle: std[1], id: std[2] };
-        const web = path.match(/^\/i\/(?:web\/)?status\/(\d+)(?:\/|$)/);
-        if (web) return { a, handle: 'i', id: web[1] };
-        return null;
-      };
-
-      // Prefer the link wrapping <time> (handles extra wrappers inside <a>), then any non-card status link.
-      let parsedLink = null;
-      const timeEl = art.querySelector('time');
-      if (timeEl) {
-        parsedLink = parseStatusLink(timeEl.closest('a'));
-      }
-      if (!parsedLink) {
-        for (const a of art.querySelectorAll('a[href*="/status/"]')) {
-          if (a.closest('[data-testid="card.wrapper"]')) continue;
-          const hit = parseStatusLink(a);
-          if (hit) { parsedLink = hit; break; }
+      let extracted = extractTweetFromScope(art, art);
+      // If an article/role="article" sub-card lacked core metadata, widen to its cellInnerDiv if safe.
+      if (extracted && !extracted.hasCoreMeta) {
+        const cell = art.closest('[data-testid="cellInnerDiv"], [role="listitem"]');
+        if (cell) {
+          const siblingArticles = Array.from(cell.querySelectorAll('article[data-testid="tweet"], [data-testid="tweet"], article[role="article"]'))
+            .filter((el) => el !== art && !art.contains(el));
+          if (siblingArticles.length === 0) {
+            const wider = extractTweetFromScope(cell, art);
+            if (wider && wider.id === extracted.id) extracted = wider;
+          }
         }
       }
-      if (!parsedLink) continue;
+      if (!extracted) continue;
 
-      const handleRaw = parsedLink.handle;
-      const id = parsedLink.id;
-      if (existingMap.has(id)) continue;
-
-      const userNameBlock = art.querySelector('[data-testid="User-Name"]');
-      let authorName = handleRaw;
-      if (userNameBlock) {
-        const nameSpans = Array.from(userNameBlock.querySelectorAll('span'))
-          .map((s) => nodeText(s).trim())
-          .filter((t) => t && !t.startsWith('@') && t !== '·');
-        if (nameSpans.length > 0) authorName = nameSpans[0];
+      const { id, handleRaw, hasCoreMeta, ...fields } = extracted;
+      if (existingMap.has(id)) {
+        const upgraded = mergeExtractedIntoItem(existingMap.get(id), extracted);
+        if (upgraded) {
+          existingMap.set(id, upgraded);
+          added++;
+        }
+        continue;
       }
-
-      const textEl = art.querySelector('[data-testid="tweetText"]');
-      const text = textEl ? nodeText(textEl).trim() : '';
-
-      const iso = timeEl ? timeEl.getAttribute('datetime') : '';
-      const ts = iso ? Date.parse(iso) || 0 : 0;
-
-      const hasVideo = Boolean(art.querySelector('[data-testid="videoPlayer"], [data-testid="videoComponent"], video'));
-      const photoImg = art.querySelector('[data-testid="tweetPhoto"] img');
-      const cardLink = art.querySelector('[data-testid="card.wrapper"] a[href^="http"]');
-
-      const links = [];
-      if (textEl) {
-        textEl.querySelectorAll('a[href^="http"]').forEach((a) => {
-          const shown = (a.textContent || '').trim();
-          const val = (/^https?:\/\//i.test(shown) && !shown.includes('…')) ? shown : a.href;
-          if (val && !links.includes(val)) links.push(val);
-        });
-      }
-      if (cardLink && cardLink.href && !links.includes(cardLink.href)) {
-        links.push(cardLink.href);
-      }
-
-      let mediaType = 'Text';
-      let thumb = '';
-      if (hasVideo) {
-        mediaType = 'Video';
-        const poster = art.querySelector('video');
-        thumb = (poster && poster.getAttribute('poster')) || (photoImg && photoImg.src) || '';
-      } else if (photoImg) {
-        mediaType = 'Photo';
-        thumb = photoImg.src || '';
-      } else if (links.length > 0) {
-        mediaType = 'Link';
-      }
-
-      const statText = (testid) => {
-        const node = art.querySelector(`[data-testid="${testid}"]`);
-        if (!node) return 0;
-        const aria = node.getAttribute('aria-label') || '';
-        return parseCompactCount(node.textContent) || parseCompactCount(aria);
-      };
-      const likes = statText('like') || statText('unlike');
-      const reposts = statText('retweet') || statText('unretweet');
-      const replies = statText('reply');
-      const viewsLink = art.querySelector('a[href$="/analytics"]');
-      const views = viewsLink
-        ? (parseCompactCount(viewsLink.textContent) || parseCompactCount(viewsLink.getAttribute('aria-label')))
-        : 0;
+      if (existingMap.size >= maxCount) break;
 
       const item = {
         id,
         order: nextOrderRef.value++,
-        url: handleRaw === 'i'
-          ? `https://x.com/i/web/status/${encodeURIComponent(id)}`
-          : `https://x.com/${encodeURIComponent(handleRaw)}/status/${encodeURIComponent(id)}`,
-        authorName,
-        handle: handleRaw === 'i' ? '' : `@${handleRaw}`,
-        text,
-        ts,
-        likes,
-        reposts,
-        replies,
-        views,
-        mediaType,
-        thumb,
-        links,
-        searchText: normalizeSearch(`${text} ${authorName} ${handleRaw === 'i' ? '' : '@' + handleRaw} ${links.join(' ')}`),
+        ...fields,
+        searchText: normalizeSearch(`${fields.text} ${fields.authorName} ${fields.handle} ${fields.links.join(' ')}`),
       };
       existingMap.set(id, item);
       added++;
@@ -423,11 +857,13 @@
 
   // ---------- Exporters (CSV / JSON / Markdown) ----------
   // The BOM at the front makes Excel read the file as UTF-8 instead of turning accents into confetti.
-  function buildCsv(items) {
-    const header = ['Order', 'Date', 'Author', 'Handle', 'Media', 'Likes', 'Reposts', 'Replies', 'Views', 'Text', 'Links', 'URL'];
+  function buildCsv(items, withImages = true) {
+    const header = ['Order', 'Date', 'Author', 'Handle', 'Media', 'Likes', 'Reposts', 'Replies', 'Views', 'Text', 'Links'];
+    if (withImages) header.push('Images');
+    header.push('URL');
     const rows = [header.join(',')];
     for (const b of items) {
-      rows.push([
+      const cols = [
         b.order + 1,
         formatIsoDate(b.ts),
         csvText(b.authorName),
@@ -439,23 +875,29 @@
         b.views,
         csvText(b.text),
         (b.links || []).join(' | '),
-        b.url,
-      ].map(csvCell).join(','));
+      ];
+      if (withImages) cols.push((b.images || []).join(' | '));
+      cols.push(b.url);
+      rows.push(cols.map(csvCell).join(','));
     }
     return '\uFEFF' + rows.join('\r\n') + '\r\n';
   }
 
   // Every field except the search helper, plus a readable date.
-  function buildJson(items) {
-    const clean = items.map(({ searchText, ...rest }) => ({
-      ...rest,
-      date: formatIsoDate(rest.ts),
-    }));
+  function buildJson(items, withImages = true) {
+    const clean = items.map(({ searchText, images, ...rest }) => {
+      const out = {
+        ...rest,
+        date: formatIsoDate(rest.ts),
+      };
+      if (withImages) out.images = Array.isArray(images) ? images : [];
+      return out;
+    });
     return JSON.stringify(clean, null, 2);
   }
 
   // Notes-friendly export. The headings stay in English on purpose so files look the same for everyone.
-  function buildMarkdown(items) {
+  function buildMarkdown(items, withImages = true) {
     const lines = [
       '# X (Twitter) Bookmarks Export',
       '',
@@ -470,6 +912,15 @@
       lines.push(`## ${b.authorName} (${b.handle}) · ${dateStr}`);
       lines.push('');
       if (b.text) lines.push(b.text);
+      if (withImages) {
+        const imgs = (b.images && b.images.length) ? b.images : (b.mediaType === 'Photo' && b.thumb ? [b.thumb] : []);
+        if (imgs.length) {
+          if (b.text) lines.push('');
+          imgs.forEach((imgUrl, idx) => {
+            lines.push(imgs.length > 1 ? `![Image ${idx + 1}](${imgUrl})` : `![Image](${imgUrl})`);
+          });
+        }
+      }
       lines.push('');
       lines.push(`- **Type:** ${b.mediaType} · **Likes:** ${formatNumber(b.likes)} · **Reposts:** ${formatNumber(b.reposts)} · **Views:** ${formatNumber(b.views)}`);
       lines.push(`- **Post:** ${b.url}`);
@@ -790,6 +1241,54 @@
       border-color: #1d9bf0;
       background: #ffffff;
     }
+    .x-bm-speed-select {
+      padding: 5px 8px;
+      border: 1px solid #cfd6e1;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      background: #ffffff;
+      color: #0f1419;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .x-bm-check-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #334155;
+      background: #ffffff;
+      border: 1px solid #cfd6e1;
+      border-radius: 8px;
+      padding: 5px 9px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .x-bm-check-wrap input {
+      margin: 0;
+      accent-color: #1d9bf0;
+      cursor: pointer;
+    }
+    .x-bm-thumb-wrap {
+      position: relative;
+      flex-shrink: 0;
+      width: 68px;
+      height: 68px;
+    }
+    .x-bm-thumb-count {
+      position: absolute;
+      right: 4px;
+      bottom: 4px;
+      background: rgba(15, 20, 25, 0.82);
+      color: #ffffff;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 999px;
+      line-height: 1.3;
+    }
 
     .x-bm-help-bar {
       background: #f8fafc;
@@ -970,9 +1469,20 @@
   // True while auto-scroll is running; several buttons politely step aside.
   let isSyncing = false;
   let stopRequested = false;
+  let isDownloadingImages = false;
+  let zipCancelRequested = false;
   let statusMessage = t('x_statusHint');
   let btnHidden = readPref(STORAGE_KEYS.btnHidden);
   let kofiDismissed = readPref(STORAGE_KEYS.kofiDismissed);
+  let includeImages = (() => {
+    try { return localStorage.getItem(STORAGE_KEYS.includeImages) !== '0'; } catch (_) { return true; }
+  })();
+  let scrollSpeed = (() => {
+    try {
+      const s = localStorage.getItem(STORAGE_KEYS.scrollSpeed);
+      return SCROLL_SPEEDS[s] ? s : 'fast';
+    } catch (_) { return 'fast'; }
+  })();
   let renderLimit = 100;
   let hoveredExportKind = null;
   let searchTimer = null;
@@ -990,12 +1500,15 @@
   let helpTitleEl = null;
   let helpBodyEl = null;
   let limitInput = null;
+  let speedSelect = null;
+  let includeImagesCheck = null;
   let collectBtn = null;
   let captureVisibleBtn = null;
   let clearBtn = null;
   let csvBtn = null;
   let jsonBtn = null;
   let mdBtn = null;
+  let imagesZipBtn = null;
   let bodyArea = null;
   let footerArea = null;
 
@@ -1036,6 +1549,128 @@
     return added;
   }
 
+  function getExportImageTasks(items) {
+    const tasks = [];
+    const seen = new Set();
+    for (const b of items) {
+      const imgs = (b.images && b.images.length)
+        ? b.images
+        : (b.mediaType === 'Photo' && b.thumb ? [b.thumb] : []);
+      const handleClean = (b.handle || 'x').replace(/^@/, '').replace(/[^A-Za-z0-9_-]/g, '_') || 'x';
+      imgs.forEach((rawUrl, idx) => {
+        const key = imageDedupKey(rawUrl);
+        if (seen.has(key)) return;
+        seen.add(key);
+        tasks.push({
+          url: rawUrl,
+          order: (b.order || 0) + 1,
+          handle: handleClean,
+          id: String(b.id || 'post').replace(/[^0-9A-Za-z_-]/g, ''),
+          idx: idx + 1,
+        });
+      });
+    }
+    return tasks;
+  }
+
+  function guessImageExt(url, contentType) {
+    const ct = (contentType || '').toLowerCase();
+    if (ct.includes('png')) return 'png';
+    if (ct.includes('webp')) return 'webp';
+    if (ct.includes('gif')) return 'gif';
+    if (ct.includes('jpeg') || ct.includes('jpg')) return 'jpg';
+    try {
+      const u = new URL(url);
+      const fmt = (u.searchParams.get('format') || '').toLowerCase();
+      if (['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(fmt)) return fmt === 'jpeg' ? 'jpg' : fmt;
+      const m = u.pathname.match(/\.(jpe?g|png|webp|gif)$/i);
+      if (m) return m[1].toLowerCase() === 'jpeg' ? 'jpg' : m[1].toLowerCase();
+    } catch (_) {}
+    return 'jpg';
+  }
+
+  async function downloadImagesZip() {
+    if (isDownloadingImages) {
+      zipCancelRequested = true;
+      return;
+    }
+    const list = getFilteredAndSorted();
+    const tasks = getExportImageTasks(list);
+    if (!tasks.length) {
+      statusMessage = t('x_imagesNone');
+      updateControlsState();
+      return;
+    }
+
+    isDownloadingImages = true;
+    zipCancelRequested = false;
+    const origBtnText = imagesZipBtn ? imagesZipBtn.textContent : t('x_imagesZip');
+    let done = 0;
+    const zipEntries = [];
+    const failedUrls = [];
+    const CONCURRENCY = 4;
+
+    const refreshProgress = () => {
+      const progressTxt = t('x_imagesDownloading', done, tasks.length);
+      if (imagesZipBtn) imagesZipBtn.textContent = progressTxt;
+      if (statusEl) statusEl.textContent = progressTxt;
+    };
+
+    updateControlsState();
+    refreshProgress();
+
+    let cursor = 0;
+    const worker = async () => {
+      while (!zipCancelRequested) {
+        const i = cursor++;
+        if (i >= tasks.length) break;
+        const task = tasks[i];
+        try {
+          const resp = await fetch(task.url, { mode: 'cors', credentials: 'omit' });
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const buf = await resp.arrayBuffer();
+          const ext = guessImageExt(task.url, resp.headers.get('content-type'));
+          const pad = String(task.order).padStart(4, '0');
+          zipEntries.push({
+            name: `${pad}-${task.handle}-${task.id}-${task.idx}.${ext}`,
+            bytes: new Uint8Array(buf),
+          });
+        } catch (_) {
+          failedUrls.push(task.url);
+        }
+        done++;
+        refreshProgress();
+      }
+    };
+
+    try {
+      await Promise.all(Array.from({ length: Math.min(CONCURRENCY, tasks.length) }, () => worker()));
+      if (zipCancelRequested) {
+        statusMessage = t('x_imagesCancelled', zipEntries.length, tasks.length);
+      } else {
+        if (failedUrls.length) {
+          zipEntries.push({
+            name: 'failed-images.txt',
+            bytes: new TextEncoder().encode(failedUrls.join('\n') + '\n'),
+          });
+        }
+        if (zipEntries.length > (failedUrls.length ? 1 : 0)) {
+          const blob = buildZipBlob(zipEntries);
+          downloadBlob(`x-bookmarks-images-${new Date().toISOString().slice(0, 10)}.zip`, blob, 'application/zip');
+        }
+        const okCount = zipEntries.length - (failedUrls.length ? 1 : 0);
+        statusMessage = failedUrls.length
+          ? t('x_imagesDonePartial', okCount, tasks.length, failedUrls.length)
+          : t('x_imagesDone', okCount);
+      }
+    } finally {
+      isDownloadingImages = false;
+      zipCancelRequested = false;
+      if (imagesZipBtn) imagesZipBtn.textContent = origBtnText;
+      updateControlsState();
+    }
+  }
+
   // Text for the explanation bar: it changes with whichever button the mouse is hovering.
   function getExportHelpInfo(kind) {
     const filtered = getFilteredAndSorted();
@@ -1058,6 +1693,14 @@
       return {
         title: t('x_helpMdTitle', count, postWord),
         body: t('x_helpMdBody', count, postWord),
+      };
+    }
+    if (kind === 'images') {
+      const imgCount = getExportImageTasks(filtered).length;
+      const imgWord = imgCount === 1 ? t('x_imageOne') : t('x_imageMany');
+      return {
+        title: t('x_helpImagesTitle', imgCount, imgWord),
+        body: t('x_helpImagesBody', imgCount, imgWord, count, postWord),
       };
     }
     if (kind === 'collect') {
@@ -1196,14 +1839,20 @@
   // Enables or disables buttons and refreshes the status line.
   function updateControlsState() {
     const filtered = getFilteredAndSorted();
-    collectBtn.disabled = isSyncing || !isBookmarksRoute();
-    captureVisibleBtn.disabled = isSyncing || !isBookmarksRoute();
-    clearBtn.disabled = isSyncing || bookmarks.length === 0;
+    collectBtn.disabled = isSyncing || isDownloadingImages || !isBookmarksRoute();
+    captureVisibleBtn.disabled = isSyncing || isDownloadingImages || !isBookmarksRoute();
+    clearBtn.disabled = isSyncing || isDownloadingImages || bookmarks.length === 0;
     const noExport = filtered.length === 0;
     csvBtn.disabled = noExport;
     jsonBtn.disabled = noExport;
     mdBtn.disabled = noExport;
-    statusEl.textContent = statusMessage + (bookmarks.length ? t('x_showing', filtered.length, bookmarks.length) : '');
+    if (imagesZipBtn) {
+      const imgCount = getExportImageTasks(filtered).length;
+      imagesZipBtn.disabled = !isDownloadingImages && (noExport || imgCount === 0);
+    }
+    if (!isDownloadingImages) {
+      statusEl.textContent = statusMessage + (bookmarks.length ? t('x_showing', filtered.length, bookmarks.length) : '');
+    }
     updateExportHelpUI();
   }
 
@@ -1233,12 +1882,17 @@
     for (const b of visible) {
       const card = el('div', 'x-bm-card');
       if (b.thumb) {
+        const thumbWrap = el('div', 'x-bm-thumb-wrap');
         const img = document.createElement('img');
         img.className = 'x-bm-thumb';
         img.src = b.thumb;
         img.alt = '';
         img.loading = 'lazy';
-        card.appendChild(img);
+        thumbWrap.appendChild(img);
+        if (b.images && b.images.length > 1) {
+          thumbWrap.appendChild(el('span', 'x-bm-thumb-count', `+${b.images.length - 1}`));
+        }
+        card.appendChild(thumbWrap);
       }
 
       const main = el('div', 'x-bm-card-main');
@@ -1316,10 +1970,35 @@
     document.body.appendChild(liveBar);
   }
 
+  // Waits until X renders new nodes/height after a scroll jump, or until timeoutMs elapses.
+  function waitForDomChange(timeoutMs) {
+    return new Promise((resolve) => {
+      const target = document.querySelector('[data-testid="primaryColumn"]') || document.body;
+      let settled = false;
+      let obs = null;
+      const done = (changed) => {
+        if (settled) return;
+        settled = true;
+        if (obs) obs.disconnect();
+        clearTimeout(timer);
+        resolve(changed);
+      };
+      const timer = setTimeout(() => done(false), timeoutMs);
+      obs = new MutationObserver((mutations) => {
+        for (const m of mutations) {
+          if (m.addedNodes && m.addedNodes.length > 0) {
+            done(true);
+            return;
+          }
+        }
+      });
+      obs.observe(target, { childList: true, subtree: true });
+    });
+  }
+
   // The main trick: scroll X by itself and collect posts as they appear.
-  // It starts at the top, stops on its own after several rounds with nothing new, when the requested
-  // number is reached, when you press Stop, or when you leave the bookmarks page (so it never
-  // harvests the Home timeline by accident).
+  // It starts at the top, adapts to X's render speed via MutationObserver, and stops safely
+  // after several idle rounds, on target count, on Stop, or when leaving the bookmarks page.
   async function runAutoScrollCollect() {
     if (isSyncing || !isBookmarksRoute()) return;
     isSyncing = true;
@@ -1337,6 +2016,7 @@
       collectTargetCount = (trimmed && Number.isFinite(parsed) && parsed > 0) ? parsed : 0;
     }
 
+    const preset = SCROLL_SPEEDS[scrollSpeed] || SCROLL_SPEEDS.fast;
     refreshCacheOwner();
     // "Latest N" starts from the top and counts only this run; "All" keeps adding to the cache
     const goal = collectTargetCount > 0 ? collectTargetCount : 0;
@@ -1370,14 +2050,14 @@
     try {
       updateLiveBar();
       window.scrollTo(0, 0);
-      await sleep(1000);
-      while (!stopRequested && idleRounds < 8 && noAddedRounds < 10) {
+      await sleep(preset.initWait);
+      while (!stopRequested && idleRounds < 8 && noAddedRounds < 12) {
         if (!isBookmarksRoute()) { leftPage = true; break; }
         const added = parseVisibleTweetsFromDom(map, nextOrderRef, goal > 0 ? goal : Infinity);
         if (added > 0) {
           mergeRun();
           noAddedRounds = 0;
-          if (rounds % 10 === 0) cacheOk = saveCachedBookmarks(bookmarks) && cacheOk;
+          if (rounds % 15 === 0) cacheOk = saveCachedBookmarks(bookmarks) && cacheOk;
         } else {
           noAddedRounds++;
         }
@@ -1390,10 +2070,35 @@
         }
 
         const beforeY = window.scrollY;
+        const stepPx = Math.max(700, Math.round(window.innerHeight * preset.stepFactor));
         // One jump, not a glide: a smooth scroll makes X repaint its whole timeline dozens of times per step.
-        window.scrollBy({ top: Math.max(760, Math.round(window.innerHeight * 0.85)), behavior: 'instant' });
-        await sleep(1300);
-        if (added === 0 && window.scrollY === beforeY) idleRounds++;
+        window.scrollBy({ top: stepPx, behavior: 'instant' });
+        await sleep(preset.minWait);
+
+        // Quick check right after minWait: if new tweets are already mounted, keep scrolling fast!
+        const quickAdded = parseVisibleTweetsFromDom(map, nextOrderRef, goal > 0 ? goal : Infinity);
+        if (quickAdded > 0) {
+          mergeRun();
+          noAddedRounds = 0;
+          idleRounds = 0;
+          updateLiveBar();
+          if (goal > 0 && (goal > 0 ? map.size : bookmarks.length) >= goal) break;
+          await sleep(preset.settleWait);
+          continue;
+        }
+
+        // Otherwise wait adaptively via MutationObserver for X's next batch to render.
+        const hasSpinner = Boolean(document.querySelector('[data-testid="primaryColumn"] [role="progressbar"]'));
+        const extraWait = hasSpinner ? Math.max(preset.maxWait, 1800) : preset.maxWait;
+        const domChanged = await waitForDomChange(extraWait);
+        if (domChanged) {
+          await sleep(preset.settleWait);
+        } else if (noAddedRounds >= 3) {
+          // Gentle backoff when X is slow or rate-limiting GraphQL batches.
+          await sleep(500);
+        }
+
+        if (added === 0 && !domChanged && window.scrollY === beforeY) idleRounds++;
         else idleRounds = 0;
       }
       cacheOk = saveCachedBookmarks(bookmarks) && cacheOk;
@@ -1533,6 +2238,23 @@
     };
     limitWrap.appendChild(limitInput);
 
+    speedSelect = el('select', 'x-bm-speed-select');
+    speedSelect.title = t('x_speedTitle');
+    [
+      ['normal', t('x_speedNormal')],
+      ['fast', t('x_speedFast')],
+      ['turbo', t('x_speedTurbo')],
+    ].forEach(([val, label]) => {
+      const opt = el('option', '', label);
+      opt.value = val;
+      if (val === scrollSpeed) opt.selected = true;
+      speedSelect.appendChild(opt);
+    });
+    speedSelect.onchange = () => {
+      scrollSpeed = SCROLL_SPEEDS[speedSelect.value] ? speedSelect.value : 'fast';
+      try { localStorage.setItem(STORAGE_KEYS.scrollSpeed, scrollSpeed); } catch (_) {}
+    };
+
     collectBtn = el('button', 'x-bm-btn x-bm-btn-primary', t('x_collectAll'));
     collectBtn.type = 'button';
     collectBtn.onclick = () => runAutoScrollCollect();
@@ -1545,12 +2267,23 @@
       renderList();
     };
 
+    const includeWrap = el('label', 'x-bm-check-wrap');
+    includeWrap.title = t('x_includeImagesTitle');
+    includeImagesCheck = document.createElement('input');
+    includeImagesCheck.type = 'checkbox';
+    includeImagesCheck.checked = includeImages;
+    includeImagesCheck.onchange = () => {
+      includeImages = Boolean(includeImagesCheck.checked);
+      try { localStorage.setItem(STORAGE_KEYS.includeImages, includeImages ? '1' : '0'); } catch (_) {}
+    };
+    includeWrap.append(includeImagesCheck, el('span', '', t('x_includeImages')));
+
     csvBtn = el('button', 'x-bm-btn', 'CSV');
     csvBtn.type = 'button';
     csvBtn.onclick = () => {
       const list = getFilteredAndSorted();
       if (!list.length) return;
-      downloadBlob(`x-bookmarks-${new Date().toISOString().slice(0, 10)}.csv`, buildCsv(list), 'text/csv;charset=utf-8');
+      downloadBlob(`x-bookmarks-${new Date().toISOString().slice(0, 10)}.csv`, buildCsv(list, includeImages), 'text/csv;charset=utf-8');
       flashButton(csvBtn, t('x_saved'));
     };
 
@@ -1559,7 +2292,7 @@
     jsonBtn.onclick = () => {
       const list = getFilteredAndSorted();
       if (!list.length) return;
-      downloadBlob(`x-bookmarks-${new Date().toISOString().slice(0, 10)}.json`, buildJson(list), 'application/json;charset=utf-8');
+      downloadBlob(`x-bookmarks-${new Date().toISOString().slice(0, 10)}.json`, buildJson(list, includeImages), 'application/json;charset=utf-8');
       flashButton(jsonBtn, t('x_saved'));
     };
 
@@ -1568,9 +2301,13 @@
     mdBtn.onclick = () => {
       const list = getFilteredAndSorted();
       if (!list.length) return;
-      downloadBlob(`x-bookmarks-${new Date().toISOString().slice(0, 10)}.md`, buildMarkdown(list), 'text/markdown;charset=utf-8');
+      downloadBlob(`x-bookmarks-${new Date().toISOString().slice(0, 10)}.md`, buildMarkdown(list, includeImages), 'text/markdown;charset=utf-8');
       flashButton(mdBtn, t('x_saved'));
     };
+
+    imagesZipBtn = el('button', 'x-bm-btn', t('x_imagesZip'));
+    imagesZipBtn.type = 'button';
+    imagesZipBtn.onclick = () => downloadImagesZip();
 
     clearBtn = el('button', 'x-bm-btn', t('x_clear'));
     clearBtn.type = 'button';
@@ -1596,12 +2333,13 @@
     bindHelp(csvBtn, 'csv');
     bindHelp(jsonBtn, 'json');
     bindHelp(mdBtn, 'md');
+    bindHelp(imagesZipBtn, 'images');
 
     btnGroup.onmouseleave = () => {
       hoveredExportKind = null;
       updateExportHelpUI();
     };
-    btnGroup.append(limitWrap, collectBtn, captureVisibleBtn, csvBtn, jsonBtn, mdBtn, clearBtn);
+    btnGroup.append(limitWrap, speedSelect, collectBtn, captureVisibleBtn, includeWrap, csvBtn, jsonBtn, mdBtn, imagesZipBtn, clearBtn);
     syncbar.append(statusEl, btnGroup);
 
     const helpBar = el('div', 'x-bm-help-bar');
