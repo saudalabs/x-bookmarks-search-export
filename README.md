@@ -22,13 +22,14 @@ Search, filter, sort, and export your X (Twitter) bookmarks & saved posts to **C
   - **CSV (`.csv`)** — ready for Excel and Google Sheets (including image URLs).
   - **JSON (`.json`)** — full structured backup with `images` array.
   - **Markdown (`.md`)** — Obsidian & Notion ready with headings, embedded images, stats, and clickable links.
-  - **Images (`.zip`)** — fetches high-res post images locally in your browser and bundles them into a `.zip` archive (with a toggle to include/exclude image URLs in text exports).
+  - **Photos and videos (`.zip`)** — downloads them in your browser, straight from X, and bundles them into a `.zip`.
 
 ## Privacy & Security
 
 - Zero telemetry, zero external servers, zero credential sharing (`data_collection_permissions: { required: ["none"] }`).
 - Zero `innerHTML` usage — pure DOM construction (`document.createElement` + `textContent`).
-- Minimal permission: only `activeTab` for toolbar icon activation.
+- Runs only on `x.com` and `twitter.com`. `activeTab` opens the window from the toolbar icon; `storage` keeps the lists on your device.
+- Besides bookmarks, it can collect the posts of any profile you can see (type the @ in the popup, or open the profile).
 
 ## Load Locally in Firefox
 

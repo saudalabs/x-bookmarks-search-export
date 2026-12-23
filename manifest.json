@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Bookmarks Search & Export for X (Twitter)",
-  "version": "1.0.2",
+  "version": "1.1.2",
   "description": "__MSG_x_manifestDescription__",
   "default_locale": "en",
   "icons": {
@@ -9,7 +9,10 @@
     "96": "icons/icon-96.png",
     "128": "icons/icon-128.png"
   },
-  "permissions": ["activeTab"],
+  "permissions": [
+    "activeTab",
+    "storage"
+  ],
   "browser_action": {
     "default_icon": {
       "48": "icons/icon-48.png",
@@ -24,8 +27,23 @@
         "https://x.com/*",
         "https://twitter.com/*"
       ],
-      "js": ["content.js"],
+      "js": [
+        "textos.js",
+        "idioma.js",
+        "content.js"
+      ],
       "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://x.com/*",
+        "https://twitter.com/*"
+      ],
+      "js": [
+        "page-video.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
     }
   ],
   "browser_specific_settings": {
@@ -33,7 +51,9 @@
       "id": "{b35ba30e-7ec4-49d6-ad0a-396cd9e436a3}",
       "strict_min_version": "140.0",
       "data_collection_permissions": {
-        "required": ["none"]
+        "required": [
+          "none"
+        ]
       }
     }
   }

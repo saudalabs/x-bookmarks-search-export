@@ -32,8 +32,8 @@
   .actions { display: flex; gap: 8px; margin-bottom: 10px; }
   .btn {
     flex: 1;
-    border: 1px solid #1d9bf0;
-    background: #1d9bf0;
+    border: 1px solid #0f6fb0;
+    background: #0f6fb0;
     color: #ffffff;
     font-size: 12.5px;
     font-weight: 600;
@@ -42,7 +42,7 @@
     text-align: center;
     text-decoration: none;
   }
-  .btn:hover { background: #1484cf; border-color: #1484cf; }
+  .btn:hover { background: #0c5b91; border-color: #0c5b91; }
   .foot {
     border-top: 1px solid #eceff5;
     padding-top: 8px;
@@ -52,6 +52,18 @@
     color: #6b7486;
   }
   .foot a { color: #1d8ec2; text-decoration: none; font-weight: 600; }
+  .field { flex: 1.3; min-width: 0; border: 1px solid #cfd6e1; border-radius: 8px; padding: 7px 9px; font: inherit; background: transparent; color: inherit; }
+  button.btn { font-family: inherit; cursor: pointer; }
+  @media (prefers-color-scheme: dark) {
+    :root { color-scheme: dark; }
+    body { background: #10161d; color: #e7e9ea; }
+    .title { color: #e7e9ea; }
+    .sub, .foot { color: #a0abb6; }
+    .box { background: #161e27; border-color: #2a3541; color: #cfd6dc; }
+    .field { border-color: #37444f; }
+    .foot { border-color: #2a3541; }
+    .foot a { color: #6cc0f5; }
+  }
 </style>
 </head>
 <body>
@@ -63,13 +75,17 @@
     </div>
   </div>
   <div class="box" id="statusBox">
-    <span data-i18n="x_popupIntro">Open your X Bookmarks / History page to collect, search, filter, and export your saved posts:</span>
+    <span data-i18n="x_popupIntro">Search and export your saved items, or the posts of any profile you can see:</span>
     <ul>
-      <li data-i18n="x_popupItem1">Works on <strong>x.com/i/history</strong> (Saved / Likes) and <strong>x.com/i/bookmarks</strong></li>
-      <li data-i18n="x_popupItem2">Click this toolbar icon or the <strong>Export Bookmarks</strong> button on X</li>
-      <li data-i18n="x_popupItem3">Export to CSV, JSON, Markdown, or Images (.zip) 100% offline</li>
+      <li data-i18n="x_popupItem1"><strong>Bookmarks:</strong> open the page below and click <strong>Export</strong></li>
+      <li data-i18n="x_popupItem2"><strong>Someone's posts:</strong> type the @ below, or open their profile</li>
+      <li data-i18n="x_popupItem3">Saves as CSV, JSON, Markdown or images (.zip) on your computer</li>
     </ul>
   </div>
+  <form class="actions" id="profileForm">
+    <input class="field" id="handle" maxlength="60" autocomplete="off" spellcheck="false">
+    <button class="btn" type="submit" data-i18n="x_popupGo">Get posts</button>
+  </form>
   <div class="actions">
     <a class="btn" href="https://x.com/i/bookmarks" target="_blank" rel="noopener noreferrer" data-i18n="x_popupOpen">Open X Bookmarks / History ↗</a>
   </div>
@@ -77,6 +93,8 @@
     <span data-i18n="x_popupIndie">☕ SaudaLabs · Indie</span>
     <a href="https://ko-fi.com/saudalabs" target="_blank" rel="noopener noreferrer" data-i18n="x_popupKofi">☕ Support on Ko-fi ↗</a>
   </div>
+  <script src="textos.js"></script>
+  <script src="idioma.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>
